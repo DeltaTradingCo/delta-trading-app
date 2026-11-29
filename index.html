@@ -2060,14 +2060,28 @@ function printReport(){const d=$('#repDoc');if(!d)return;$('#printArea').innerHT
   if(qp){st=document.createElement('style');st.textContent='@page{size:A4;margin:0}';document.head.appendChild(st)}
   document.body.classList.add('print-single');window.print();setTimeout(()=>{document.body.classList.remove('print-single');if(st)st.remove()},600)}
 function loadScript(u){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${u}"]`))return res();const sc=document.createElement('script');sc.src=u;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
-function waPrompt(url,who,file){$('#waBox')?.remove();const d=document.createElement('div');d.id='waBox';
+function waUrl(n,text,mob){const t=encodeURIComponent(text);return mob?(n?`https://wa.me/${n}?text=${t}`:`https://wa.me/?text=${t}`):`whatsapp://send?${n?'phone='+n+'&':''}text=${t}`}
+const SHARE_BASE=location.origin+location.pathname.replace(/[^\/]*$/,'')+'share.html#';
+function waPrompt(o){$('#waBox')?.remove();const d=document.createElement('div');d.id='waBox';
+  const canFile=!!(navigator.canShare&&navigator.canShare({files:[o.file]})),B='font-size:15px;padding:10px 16px;text-decoration:none;display:block;width:100%;margin:6px 0;box-sizing:border-box;text-align:center';
   d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;direction:rtl';
-  d.innerHTML=`<div style="background:#fff;border-radius:14px;padding:22px 26px;max-width:440px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.3)">
-    <div style="font-size:17px;font-weight:700;margin-bottom:6px">✅ ملف الـ PDF اتحفظ</div>
-    <div style="font-size:13px;color:#555;margin-bottom:16px">${esc(file)}<br>دوس الزرار يفتح برنامج واتساب على محادثة ${esc(who)||'العميل'}، وبعدين اسحب الملف جوه الشات 📎</div>
-    <a id="waGo" href="${url}" class="btn wa" style="font-size:16px;padding:10px 22px;text-decoration:none;display:inline-block">🟢 افتح واتساب</a>
-    <button class="btn" style="margin-inline-start:8px" onclick="$('#waBox').remove()">إغلاق</button></div>`;
-  document.body.appendChild(d);d.onclick=e=>{if(e.target===d)d.remove()};$('#waGo').onclick=()=>setTimeout(()=>d.remove(),300)}
+  d.innerHTML=`<div style="background:#fff;border-radius:14px;padding:20px 24px;width:min(420px,92vw);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.3)">
+    <div style="font-size:17px;font-weight:700;margin-bottom:4px">🟢 إرسال على واتساب</div>
+    <div style="font-size:12.5px;color:#666;margin-bottom:12px">${esc(o.name)}${o.waN?'':'<br>⚠️ العميل مالوش رقم موبايل متسجل — هتختار المحادثة بنفسك'}</div>
+    ${canFile?`<button id="waFile" class="btn wa" style="${B}">📎 أرفق الملف في واتساب<div style="font-size:11.5px;font-weight:400;opacity:.9">قايمة المشاركة ← WhatsApp ← اختار ${esc(o.who)||'العميل'}</div></button>`:''}
+    <a id="waLink" class="btn ${canFile?'':'wa'}" style="${B};pointer-events:none;opacity:.6" ${o.mob?'target="_blank" rel="noopener"':''}>⏳ جاري تجهيز اللينك…</a>
+    <button id="waSave" class="btn" style="${B}">💾 حفظ الملف على الجهاز</button>
+    <button class="btn" style="${B};background:none;border:0;color:#888" onclick="$('#waBox').remove()">إغلاق</button></div>`;
+  document.body.appendChild(d);d.onclick=e=>{if(e.target===d)d.remove()};
+  if(canFile)$('#waFile').onclick=async()=>{try{await navigator.share({files:[o.file],title:o.name,text:o.msg});d.remove()}catch(e){if(e.name!=='AbortError')toast('تعذّرت المشاركة — جرّب اللينك')}};
+  $('#waSave').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(o.blob);a.download=o.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم حفظ ملف PDF ✅')};
+  const L=$('#waLink');
+  (async()=>{try{if(MODE!=='cloud')throw new Error('اللينك بيشتغل في النسخة الأونلاين بس');
+      const sid=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');await Cloud.putShare(sid,await blobToB64(o.blob),o.name);
+      const link=SHARE_BASE+sid;if(!document.body.contains(L))return;
+      L.href=waUrl(o.waN,o.msg+'\n\n📄 لتحميل الملف:\n'+link,o.mob);L.style.pointerEvents='';L.style.opacity='';
+      L.innerHTML=`🔗 ابعت لينك الملف على شات ${esc(o.who)||'العميل'}<div style="font-size:11.5px;font-weight:400;opacity:.85">بيفتح المحادثة على طول والرسالة فيها لينك الـ PDF</div>`;L.onclick=()=>setTimeout(()=>d.remove(),400)}
+    catch(e){console.error(e);if(document.body.contains(L)){L.textContent='❌ تعذّر تجهيز اللينك: '+(/permission/i.test(e.message)?'محتاج تنشر قواعد Firebase الجديدة':e.message)}}})()}
 async function reportPdf(mode){
   const rv=$('#repView'),qid=rv?.dataset.qid,q=qid?byId('quotes',qid):null,id=rv?.dataset.vid,v=q?null:byId('visits',id),c=cl((q||v)?.clientId)||{};if(!v&&!q)return;
   toast('جاري تجهيز ملف PDF...');
@@ -2092,12 +2106,10 @@ async function reportPdf(mode){
     else if(ih<=(H-2*m)*1.3){const fh=H-2*m,fw=iw*fh/ih;pdf.addImage(img,'JPEG',(W-fw)/2,m,fw,fh)}
     else{const ph=(H-2*m)*cnv.width/iw;for(let y=0,pg=0;y<cnv.height;y+=ph,pg++){const part=document.createElement('canvas');part.width=cnv.width;part.height=Math.min(ph,cnv.height-y);part.getContext('2d').drawImage(cnv,0,y,cnv.width,part.height,0,0,cnv.width,part.height);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*iw/cnv.width)}}}
     const name=q?`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.pdf`:`تقرير زيارة ${v.no.replace(/\//g,'-')}.pdf`,blob=pdf.output('blob'),file=new File([blob],name,{type:'application/pdf'});
-    if(mode==='wa'&&mob&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name,text:msg});return}catch(e){if(e.name==='AbortError')return}}
+    if(mode==='wa')return waPrompt({file,blob,name,msg,waN,mob,who:c.name||''})
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
-    if(mode==='wa'){toast(waN?'📎 الملف اتنزل — اسحبه من التنزيلات جوه المحادثة':'⚠️ العميل مالوش موبايل — اختار المحادثة، والملف اتنزل');
-      if(mob){const t=encodeURIComponent(msg);window.open(waN?`https://wa.me/${waN}?text=${t}`:`https://wa.me/?text=${t}`,'_blank')}
-      else waPrompt(`whatsapp://send?${waN?'phone='+waN+'&':''}text=${encodeURIComponent(msg)}`,c.name||'',name)}
-    else toast('تم حفظ ملف PDF ✅');
+    
+    toast('تم حفظ ملف PDF ✅');
   }catch(e){console.error(e);toast('تعذّر إنشاء PDF — هيفتح الطباعة، اختار "Save as PDF"');printReport()}
 }
 function printVisit(id){showVisitReport(id)}
@@ -2398,6 +2410,8 @@ async function startCloud(){
     getFile:async id=>{let q=await FS.getDocs(isTech()?FS.query(FS.collection(fdb,'files'),FS.where('fileId','==',id),FS.where('kind','==','job')):FS.query(FS.collection(fdb,'files'),FS.where('fileId','==',id)));
       if(q.empty&&isTech())q=await FS.getDocs(FS.query(FS.collection(fdb,'files'),FS.where('fileId','==',id),FS.where('kind','==','hr'),FS.where('owner','==',ME.techId)));if(q.empty)return null;
       const parts=q.docs.map(d=>d.data()).sort((a,b)=>a.i-b.i);return b64ToBlob(parts.map(p=>p.data).join(''),parts[0].type)},
+    putShare:async(sid,b64,name)=>{const CH=700000,n=Math.ceil(b64.length/CH),bt=FS.writeBatch(fdb),at=new Date().toISOString();
+      for(let i=0;i<n;i++)bt.set(FS.doc(fdb,'shared',`${sid}_${i}`),{i,n,name,type:'application/pdf',at,by:ME.email,data:b64.slice(i*CH,(i+1)*CH)});await bt.commit()},
     delFile:async id=>{const q=await FS.getDocs(FS.query(FS.collection(fdb,'files'),FS.where('fileId','==',id)));const bt=FS.writeBatch(fdb);q.docs.forEach(d=>bt.delete(d.ref));await bt.commit()},
     putCat:async(meta,data,imgs)=>{const CH=700000,ch=t=>{const a=[];for(let i=0;i<t.length;i+=CH)a.push(t.slice(i,i+CH));return a};
       const q=await FS.getDocs(FS.collection(fdb,'catalog'));const old=q.docs.filter(d=>d.id.startsWith(meta.id+'__'));
