@@ -232,6 +232,8 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--navy);
   .print-head img{height:50px}
   body.print-single .app{display:none!important}
   body.print-single #printArea{display:block!important}
+  body.print-single .qpage{margin:0!important;box-shadow:none!important;break-after:page;page-break-after:always}
+  body.print-single .qpage:last-child{break-after:auto;page-break-after:auto}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 .rep{max-width:780px;margin:auto}
@@ -1910,7 +1912,7 @@ function qiCalc(){const rows=[...document.querySelectorAll('#qi_rows .qi-row:not
 const signSz=()=>({sig:Number(db.settings.sigW)||150,stamp:Number(db.settings.stampW)||170,gap:db.settings.signGap??-4});
 function signBlock(B,z){z=z||signSz();const S=db.settings;
   return`<div class="signblk" style="width:${Math.max(z.sig,z.stamp)+40}px;text-align:center;font-weight:700;margin-right:auto">
-   ${S.signName?`<div>${esc(S.signName)}</div>`:''}${S.signTitle?`<div>${esc(S.signTitle)}</div>`:''}
+   ${S.signName?`<div>${esc(S.signName)}</div>`:''}${(S.signTitle??'المدير العام')?`<div>${esc(S.signTitle??'المدير العام')}</div>`:''}
    ${B.signature?`<img src="${B.signature}" style="width:${z.sig}px;display:block;margin:6px auto 0">`:''}
    ${B.stamp?`<img src="${B.stamp}" style="width:${z.stamp}px;display:block;margin:${z.gap}px auto 0;opacity:.92">`:''}</div>`}
 const bidi=t=>esc(t).replace(/[A-Za-z0-9][A-Za-z0-9.,&\-\/%]*(?: [A-Za-z0-9][A-Za-z0-9.,&\-\/%]*)*/g,m=>/[A-Za-z]/.test(m)?`<bdi dir="ltr"${m.length<=26?' style="white-space:nowrap"':''}>${m}</bdi>`:m);
@@ -1921,32 +1923,53 @@ function itemsFromText(t){const out=[];let cur=null;String(t||'').split('\n').fo
   if(cur&&l.trim())cur.desc+='\n'+l.trim()});return out}
 const qItems=q=>(q.items&&q.items.length)?q.items:itemsFromText(q.subject);
 const qSubject=q=>String(q.subject||'').split('\n')[0].replace(/[:：]\s*$/,'');
-function quoteDocHTML(q,B={}){const c=cl(q.clientId)||{},items=qItems(q),S=db.settings,incl=String(q.vat||'').startsWith('شامل');
+function quoteParts(q,B={}){const c=cl(q.clientId)||{},items=qItems(q),S=db.settings,incl=String(q.vat||'').startsWith('شامل');
   const td='padding:5px 7px;border:1px solid #333;vertical-align:middle;font-size:13px',th=td+';background:#d9d9d9;font-weight:700;text-align:center';
-  let n=0;const lh=B.letterhead;
-  const terms=[['validity',q.tValidity],['delivery',q.tDelivery],['warranty',q.tWarranty],['payment',q.tPayment]].map(([k,v])=>[k,v||qtDef(k)]);
-  return`<div id="repDoc" dir="rtl" style="position:relative;width:794px;min-height:1123px;box-sizing:border-box;margin:auto;background:#fff ${lh?`url(${lh})`:''} top center/794px 1123px repeat-y;padding:${lh?'112px 48px 150px':'30px 40px'};font-family:'Times New Roman',Tahoma,serif;color:#000;font-size:14px;line-height:1.55">
-   ${lh?'':`<div class="rep-head"><img src="${LOGO}"><div style="text-align:left;font-size:12px"><bdi dir="ltr">${esc(S.companyEn||'Delta Trading Co.')}</bdi><br><bdi dir="ltr">${esc(S.email||'')}</bdi></div></div>`}
-   <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:18px"><span>التاريخ: <bdi dir="ltr">${String(q.date||'').replace(/-/g,'/')}</bdi></span><span dir="ltr">Ref: ${esc(q.refNo||'')}</span></div>
+  let n=0;const terms=[['validity',q.tValidity],['delivery',q.tDelivery],['warranty',q.tWarranty],['payment',q.tPayment]].map(([k,v])=>[k,v||qtDef(k)]);
+  const head=[];
+  if(!B.letterhead)head.push(`<div class="rep-head"><img src="${LOGO}"><div style="text-align:left;font-size:12px"><bdi dir="ltr">${esc(S.companyEn||'Delta Trading Co.')}</bdi><br><bdi dir="ltr">${esc(S.email||'')}</bdi></div></div>`);
+  head.push(`<div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:18px"><span>التاريخ: <bdi dir="ltr">${String(q.date||'').replace(/-/g,'/')}</bdi></span><span dir="ltr">Ref: ${esc(q.refNo||'')}</span></div>
    <div style="font-weight:700;margin-bottom:4px">الســــــــــــادة/ ${esc(c.name||'')}</div>
    ${q.contactName||c.contact?`<div style="font-weight:700;margin-bottom:4px">عنــــــــــاية/ ${esc(q.contactName||c.contact)}</div>`:''}
    <div style="font-weight:700;margin-bottom:10px">تحية طيبة وبعد،</div>
    <div style="text-align:center;font-weight:700;margin-bottom:8px"><span style="text-decoration:underline">الموضــــــوع: ${bidi(qSubject(q))}</span></div>
-   <div style="font-weight:700;margin-bottom:10px">${bidi(S.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-')}</div>
-   <table style="width:100%;border-collapse:collapse;margin-bottom:22px"><thead><tr><th style="${th};width:28px">م</th><th style="${th}">البيان</th><th style="${th};width:50px">العدد</th><th style="${th};width:95px">سعر القطعة</th><th style="${th};width:120px">إجمالي السعر (ج.م)</th></tr></thead><tbody>
-    ${items.length?items.map(x=>x.head?`<tr><td colspan="5" style="${td};background:#dce6f1;text-align:center;font-weight:700">${esc(x.desc)}</td></tr>`:`<tr><td style="${td};text-align:center">${++n}</td><td style="${td}">${String(x.desc||'').split('\n').map((l,i)=>`<div dir="rtl" style="${i?'font-size:11.5px;color:#333':'font-weight:700'}">${bidi(l)}</div>`).join('')}</td><td style="${td};text-align:center">${x.qty}</td><td style="${td};text-align:center">${Number(x.price).toLocaleString('en-US')}</td><td style="${td};text-align:center">${((Number(x.qty)||0)*(Number(x.price)||0)).toLocaleString('en-US')}</td></tr>`).join('')
-      :`<tr><td style="${td};text-align:center">1</td><td style="${td};white-space:pre-wrap">${esc(q.subject||'')}</td><td style="${td};text-align:center">1</td><td style="${td};text-align:center">${Number(q.amount||0).toLocaleString('en-US')}</td><td style="${td};text-align:center">${Number(q.amount||0).toLocaleString('en-US')}</td></tr>`}
-    <tr><td colspan="4" style="${td};font-weight:700">الإجمالي ${incl?'شامل':'غير شامل'} الضريبة</td><td style="${td};text-align:center;font-weight:700">${Number(q.amount||0).toLocaleString('en-US')}</td></tr></tbody></table>
-   ${terms.length?`<table style="width:100%;border-collapse:collapse;margin-bottom:14px"><tr><th colspan="2" style="padding:5px;border:1px solid #000;background:#000;color:#fff;font-size:14px;text-align:center">شــــــــروط العــــــــرض</th></tr>
-     ${terms.map(([k,v])=>`<tr><td style="${td};width:150px;font-weight:700">▪ &nbsp;${QT_LBL[k]}</td><td style="${td}">${bidi(v)}</td></tr>`).join('')}</table>`:''}
-   ${q.terms?`<div style="white-space:pre-wrap;margin-bottom:12px;font-size:13px">${esc(q.terms)}</div>`:''}
-   <div style="text-align:center;font-weight:700;margin:6px 0 14px">"و تفضلوا بقبول فائق الاحترام"</div>
-   ${signBlock(B)}
-  </div>`}
+   <div style="font-weight:700;margin-bottom:10px">${bidi(S.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-')}</div>`);
+  const col=`<colgroup><col style="width:28px"><col><col style="width:50px"><col style="width:95px"><col style="width:120px"></colgroup>`;
+  const thead=`<thead><tr><th style="${th}">م</th><th style="${th}">البيان</th><th style="${th}">العدد</th><th style="${th}">سعر القطعة</th><th style="${th}">إجمالي السعر (ج.م)</th></tr></thead>`;
+  const rows=(items.length?items:[{desc:q.subject||'',qty:1,price:Number(q.amount)||0}]).map(x=>x.head?`<tr><td colspan="5" style="${td};background:#dce6f1;text-align:center;font-weight:700">${esc(x.desc)}</td></tr>`
+    :`<tr><td style="${td};text-align:center">${++n}</td><td style="${td}">${String(x.desc||'').split('\n').map((l,i)=>`<div dir="rtl" style="${i?'font-size:11.5px;color:#333':'font-weight:700'}">${bidi(l)}</div>`).join('')}</td><td style="${td};text-align:center">${x.qty}</td><td style="${td};text-align:center">${Number(x.price).toLocaleString('en-US')}</td><td style="${td};text-align:center">${((Number(x.qty)||0)*(Number(x.price)||0)).toLocaleString('en-US')}</td></tr>`);
+  rows.push(`<tr><td colspan="4" style="${td};font-weight:700">الإجمالي ${incl?'شامل':'غير شامل'} الضريبة</td><td style="${td};text-align:center;font-weight:700">${Number(q.amount||0).toLocaleString('en-US')}</td></tr>`);
+  const tail=[`<div style="height:18px"></div><table style="width:100%;border-collapse:collapse;margin-bottom:14px"><tr><th colspan="2" style="padding:5px;border:1px solid #000;background:#000;color:#fff;font-size:14px;text-align:center">شــــــــروط العــــــــرض</th></tr>
+     ${terms.map(([k,v])=>`<tr><td style="${td};width:150px;font-weight:700">▪ &nbsp;${QT_LBL[k]}</td><td style="${td}">${bidi(v)}</td></tr>`).join('')}</table>`];
+  if(q.terms)tail.push(`<div style="white-space:pre-wrap;margin-bottom:12px;font-size:13px">${esc(q.terms)}</div>`);
+  tail.push(`<div style="text-align:center;font-weight:700;margin:6px 0 14px">"و تفضلوا بقبول فائق الاحترام"</div>${signBlock(B)}`);
+  return{head,col,thead,rows,tail}}
+const QP={W:794,H:1123,PX:48,PT:112,PB:150};
+const QFONT="font-family:'Times New Roman',Tahoma,serif;color:#000;font-size:14px;line-height:1.55";
+async function quotePagesHTML(q,B={}){const P=quoteParts(q,B),lh=B.letterhead,PT=lh?QP.PT:30,PB=lh?QP.PB:40,CAP=QP.H-PT-PB-24,CW=QP.W-2*QP.PX;
+  const m=document.createElement('div');m.style.cssText=`position:fixed;left:-20000px;top:0;width:${CW}px;direction:rtl;${QFONT}`;document.body.appendChild(m);
+  const hb=h=>{m.innerHTML=`<div style="display:flow-root">${h}</div>`;return m.firstElementChild.getBoundingClientRect().height};
+  const tbl=r=>`<table style="width:100%;border-collapse:collapse;table-layout:fixed">${P.col}${r}</table>`;
+  const hr=r=>{m.innerHTML=tbl(`<tbody>${r}</tbody>`);return m.firstElementChild.getBoundingClientRect().height};
+  // images need to load before measuring the sign block
+  await Promise.all([B.signature,B.stamp].filter(Boolean).map(u=>new Promise(r=>{const i=new Image();i.onload=i.onerror=r;i.src=u})));
+  const thH=(()=>{m.innerHTML=tbl(P.thead);return m.firstElementChild.getBoundingClientRect().height})();
+  const ent=[...P.head.map(h=>({t:'b',h,ht:hb(h)})),...P.rows.map(h=>({t:'r',h,ht:hr(h)})),{t:'b',h:'<div style="height:6px"></div>',ht:6},...P.tail.map(h=>({t:'b',h,ht:hb(h)}))];
+  m.remove();
+  const pages=[[]];let used=0,inT=false;
+  for(const e of ent){let need=e.ht+(e.t==='r'&&!inT?thH:0);
+    if(used+need>CAP&&pages[pages.length-1].length){pages.push([]);used=0;inT=false;need=e.ht+(e.t==='r'?thH:0)}
+    pages[pages.length-1].push(e);used+=need;inT=e.t==='r'}
+  const N=pages.length;
+  const body=pg=>{let out='',buf=[];const flush=()=>{if(buf.length){out+=`<table style="width:100%;border-collapse:collapse;table-layout:fixed">${P.col}${P.thead}<tbody>${buf.join('')}</tbody></table>`;buf=[]}};
+    pg.forEach(e=>{if(e.t==='r')buf.push(e.h);else{flush();out+=e.h}});flush();return out};
+  return`<div id="repDoc" dir="rtl">${pages.map((pg,i)=>`<div class="qpage" style="position:relative;width:${QP.W}px;height:${QP.H}px;box-sizing:border-box;overflow:hidden;margin:0 auto 18px;background:#fff${lh?` url(${lh}) 0 0/${QP.W}px ${QP.H}px no-repeat`:''};padding:${PT}px ${QP.PX}px ${PB}px;${QFONT};box-shadow:0 2px 12px rgba(0,0,0,.25)">
+    ${body(pg)}${N>1?`<div style="position:absolute;left:0;right:0;bottom:${PB-22}px;text-align:center;font-size:11px;color:#555">صفحة ${i+1} من ${N}${i<N-1?' — يتبع':''}</div>`:''}</div>`).join('')}</div>`}
+
 async function showQuote(id){const q=byId('quotes',id);if(!q)return;closeReport();
   const B={letterhead:await brandImg('letterhead'),stamp:await brandImg('stamp'),signature:await brandImg('signature')};
   const w=document.createElement('div');w.id='repView';w.className='repview';
-  w.innerHTML=`<div class="rep-bar no-print"><b>💼 عرض سعر ${esc(q.refNo||'')}</b><div class="btns"><button class="btn" onclick="printReport()">🖨️ طباعة</button><button class="btn navy" onclick="reportPdf('save')">📄 حفظ PDF</button><button class="btn wa" onclick="reportPdf('wa')">🟢 إرسال واتساب</button><button class="btn" onclick="closeReport();openForm('quotes','${q.id}')">✏️ تعديل</button><button class="btn" onclick="closeReport()">إغلاق</button></div></div><div class="rep-paper" style="max-width:none;overflow:auto">${quoteDocHTML(q,B)}</div>${B.letterhead?'':`<div class="no-print small" style="text-align:center;color:#fff;margin:8px">💡 ارفع الـ Letterhead والختم من الإعدادات عشان يظهروا في العرض</div>`}`;
+  w.innerHTML=`<div class="rep-bar no-print"><b>💼 عرض سعر ${esc(q.refNo||'')}</b><div class="btns"><button class="btn" onclick="printReport()">🖨️ طباعة</button><button class="btn navy" onclick="reportPdf('save')">📄 حفظ PDF</button><button class="btn wa" onclick="reportPdf('wa')">🟢 إرسال واتساب</button><button class="btn" onclick="closeReport();openForm('quotes','${q.id}')">✏️ تعديل</button><button class="btn" onclick="closeReport()">إغلاق</button></div></div><div style="overflow:auto;padding:16px 0">${await quotePagesHTML(q,B)}</div>${B.letterhead?'':`<div class="no-print small" style="text-align:center;color:#fff;margin:8px">💡 ارفع الـ Letterhead والختم من الإعدادات عشان يظهروا في العرض</div>`}`;
   w.dataset.qid=id;document.body.appendChild(w);document.body.style.overflow='hidden'}
 function showVisitReport(id){
   const v=byId('visits',id);if(!v)return;closeReport();
@@ -1955,7 +1978,9 @@ function showVisitReport(id){
   w.dataset.vid=id;document.body.appendChild(w);document.body.style.overflow='hidden';
 }
 function closeReport(){const w=$('#repView');if(w)w.remove();document.body.style.overflow=''}
-function printReport(){const d=$('#repDoc');if(!d)return;$('#printArea').innerHTML=d.outerHTML;document.body.classList.add('print-single');window.print();setTimeout(()=>document.body.classList.remove('print-single'),600)}
+function printReport(){const d=$('#repDoc');if(!d)return;$('#printArea').innerHTML=d.outerHTML;const qp=!!d.querySelector('.qpage');let st=null;
+  if(qp){st=document.createElement('style');st.textContent='@page{size:A4;margin:0}';document.head.appendChild(st)}
+  document.body.classList.add('print-single');window.print();setTimeout(()=>{document.body.classList.remove('print-single');if(st)st.remove()},600)}
 function loadScript(u){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${u}"]`))return res();const sc=document.createElement('script');sc.src=u;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
 async function reportPdf(mode){
   const rv=$('#repView'),qid=rv?.dataset.qid,q=qid?byId('quotes',qid):null,id=rv?.dataset.vid,v=q?null:byId('visits',id),c=cl((q||v)?.clientId)||{};if(!v&&!q)return;
@@ -1963,13 +1988,20 @@ async function reportPdf(mode){
   try{
     await loadScript('libs/html2canvas.min.js');
     await loadScript('libs/jspdf.umd.min.js');
-    const wrap=document.createElement('div');wrap.style.cssText=`position:fixed;top:0;left:-12000px;width:794px;padding:${q?'0':'26px 30px'};background:#fff;direction:rtl;z-index:-1`;
+    const {jsPDF}=window.jspdf,pdf=new jsPDF({orientation:'p',unit:'mm',format:'a4'}),W=210,H=297;
+    if(q){const pgs=[...document.querySelectorAll('#repDoc .qpage')];
+      for(let i=0;i<pgs.length;i++){const w=document.createElement('div');w.style.cssText='position:fixed;top:0;left:-12000px;width:794px;direction:rtl;z-index:-1';
+        w.innerHTML=pgs[i].outerHTML;const pe=w.firstElementChild;pe.style.margin='0';pe.style.boxShadow='none';document.body.appendChild(w);
+        let cv;try{cv=await html2canvas(pe,{scale:2,backgroundColor:'#ffffff',useCORS:true,windowWidth:794,width:794,height:1123})}finally{w.remove()}
+        if(i)pdf.addPage();pdf.addImage(cv.toDataURL('image/jpeg',0.92),'JPEG',0,0,W,H)}}
+    else{
+    const wrap=document.createElement('div');wrap.style.cssText=`position:fixed;top:0;left:-12000px;width:794px;padding:26px 30px;background:#fff;direction:rtl;z-index:-1`;
     wrap.innerHTML=$('#repDoc').outerHTML;wrap.firstElementChild.removeAttribute('id');document.body.appendChild(wrap);
-    let cnv;try{cnv=await html2canvas(wrap,{scale:2,backgroundColor:'#ffffff',useCORS:true,windowWidth:q?794:1100})}finally{wrap.remove()}
-    const {jsPDF}=window.jspdf,pdf=new jsPDF({orientation:'p',unit:'mm',format:'a4'}),W=210,H=297,m=q?0:8,iw=W-2*m,ih=cnv.height*iw/cnv.width,img=cnv.toDataURL('image/jpeg',0.92);
+    let cnv;try{cnv=await html2canvas(wrap,{scale:2,backgroundColor:'#ffffff',useCORS:true,windowWidth:1100})}finally{wrap.remove()}
+    const m=8,iw=W-2*m,ih=cnv.height*iw/cnv.width,img=cnv.toDataURL('image/jpeg',0.92);
     if(ih<=H-2*m)pdf.addImage(img,'JPEG',m,m,iw,ih);
     else if(ih<=(H-2*m)*1.3){const fh=H-2*m,fw=iw*fh/ih;pdf.addImage(img,'JPEG',(W-fw)/2,m,fw,fh)}
-    else{const ph=(H-2*m)*cnv.width/iw;for(let y=0,pg=0;y<cnv.height;y+=ph,pg++){const part=document.createElement('canvas');part.width=cnv.width;part.height=Math.min(ph,cnv.height-y);part.getContext('2d').drawImage(cnv,0,y,cnv.width,part.height,0,0,cnv.width,part.height);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*iw/cnv.width)}}
+    else{const ph=(H-2*m)*cnv.width/iw;for(let y=0,pg=0;y<cnv.height;y+=ph,pg++){const part=document.createElement('canvas');part.width=cnv.width;part.height=Math.min(ph,cnv.height-y);part.getContext('2d').drawImage(cnv,0,y,cnv.width,part.height,0,0,cnv.width,part.height);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*iw/cnv.width)}}}
     const name=q?`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.pdf`:`تقرير زيارة ${v.no.replace(/\//g,'-')}.pdf`,blob=pdf.output('blob'),file=new File([blob],name,{type:'application/pdf'});
     const msg=q?`السلام عليكم ${q.contactName||c.contact||''}\nمرفق عرض السعر رقم ${q.refNo||''} بتاريخ ${fmt(q.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`:`السلام عليكم ${c.contact||''}\nمرفق تقرير زيارة الصيانة رقم ${v.no} بتاريخ ${fmt(v.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`;
     if(mode==='wa'&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name,text:msg});return}catch(e){if(e.name==='AbortError')return}}
