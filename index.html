@@ -515,6 +515,7 @@ const ENT={
   {k:'refNo',l:'رقم المرجع',ph:'يُعطى تلقائياً لو تُرك فارغاً'},
   {k:'date',l:'تاريخ العرض',t:'date',req:1},
   {k:'subject',l:'موضوع العرض',t:'textarea',req:1,full:1,ph:'مثال: توريد وتركيب 4 تكييف سبليت 3 حصان / عقد صيانة سنوي'},
+  {k:'items',l:'🧾 بنود العرض (اختياري — لو كتبتها الإجمالي بيتحسب لوحده)',t:'qitems',full:1},
   {k:'amount',l:'💰 إجمالي العرض (ج.م)',t:'number',req:1},
   {k:'vat',l:'الضريبة',t:'select',opts:['غير شامل ضريبة القيمة المضافة','شامل ضريبة القيمة المضافة']},
   {k:'validUntil',l:'صالح حتى',t:'date'},
@@ -522,10 +523,13 @@ const ENT={
   {k:'qstatus',l:'الحالة',t:'select',opts:['مرسل — في انتظار الرد','قيد التفاوض','مقبول ✅','مرفوض','منتهي الصلاحية']},
   {k:'method',l:'طريقة الإرسال',t:'select',opts:['إيميل','واتساب','تسليم باليد','مندوب / شركة شحن','أخرى']},
   {k:'contactName',l:'مرسل إلى (الشخص المسؤول)'},
-  {k:'attachments',l:'📎 ملف العرض (PDF أو صورة)',t:'files',full:1},
+  {k:'tValidity',l:'شروط العرض — صلاحية العرض'},{k:'tDelivery',l:'شروط العرض — التوريد'},
+  {k:'tWarranty',l:'شروط العرض — الضمان'},{k:'tPayment',l:'شروط العرض — طريقة السداد'},
+  {k:'terms',l:'📋 ملاحظات إضافية تظهر في العرض (اختياري)',t:'textarea',full:1},
+  {k:'attachments',l:'📎 نسخة موقعة من العميل / ملف خارجي (اختياري)',t:'files',full:1},
   {k:'reply',l:'رد العميل / نتيجة المتابعة',t:'textarea',full:1},
   {k:'notes',l:'ملاحظات',t:'textarea',full:1}],
-  defaults:()=>({date:today(),validUntil:addDays(today(),30),followDate:addDays(today(),7),vat:'غير شامل ضريبة القيمة المضافة',qstatus:'مرسل — في انتظار الرد',method:'إيميل'})},
+  defaults:()=>({date:today(),validUntil:addDays(today(),30),followDate:addDays(today(),7),vat:'غير شامل ضريبة القيمة المضافة',qstatus:'مرسل — في انتظار الرد',method:'إيميل',terms:'',tValidity:qtDef('validity'),tDelivery:qtDef('delivery'),tWarranty:qtDef('warranty'),tPayment:qtDef('payment')})},
  letters:{one:'خطاب',fields:[
   {k:'to',l:'إلى (الجهة / الشخص)',req:1,full:1,ph:'مثال: م. أحمد فوزي — الرئيس التنفيذي — شركة معمار مصر'},
   {k:'clientId',l:'العميل (اختياري)',t:'client'},
@@ -604,6 +608,7 @@ function openForm(key,id,defaults={}){
         ${(o.files||[]).map(a=>`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(a.name)}</b> <span class="muted small">(${fsize(a.size)})</span> <button type="button" class="btn sm" onclick="openFile('${a.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" class="ob_rm" data-k="${k}" value="${a.id}" style="width:auto"> حذف</label></div>`).join('')}
         <div class="btns"><label class="btn primary" style="cursor:pointer">📷 تصوير الإيصال<input id="ob_${k}_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="oblPicked('${k}')"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف<input id="ob_${k}_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="oblPicked('${k}')"></label></div><div id="ob_${k}_picked" class="small muted" style="margin-top:4px"></div></div>
       </div></div></div>`}).join('');
+    else if(f.t==='qitems')input=qiEditor(v||[]);
     else if(f.t==='files')input=`${(v||[]).map(a=>`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(a.name)}</b> <span class="muted small">(${fsize(a.size)})</span> <button type="button" class="btn sm" onclick="openFile('${a.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" class="f_rm" value="${a.id}" style="width:auto"> حذف</label></div>`).join('')}
       <div class="btns"><label class="btn primary" style="cursor:pointer">📷 ${({invoices:'تصوير الفاتورة',quotes:'تصوير العرض',letters:'تصوير الخطاب',jobs:'تصوير أمر الشغل',visits:'تصوير تقرير الزيارة'})[key]||'تصوير بالكاميرا'}<input id="f_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="pickedFiles()"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف / صورة<input id="f_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="pickedFiles()"></label></div><div id="f_picked" class="small muted" style="margin-top:6px"></div>`;
     else if(f.t==='file')input=`${v&&v.id?`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(v.name)}</b> <span class="muted small">(${fsize(v.size)})</span> <button type="button" class="btn sm" onclick="openFile('${v.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" id="f_attach_rm" style="width:auto"> حذف الملف</label></div><div class="small muted">أو اختر ملفاً جديداً لاستبداله:</div>`:''}<input id="${idA}" type="file" accept="application/pdf,image/*">`;
@@ -663,8 +668,9 @@ function fillContact(c){
 }
 function fieldRO(key,k){if(!isTech())return false;if(key==='logs'&&k==='techId')return true;const t=TECH_EDIT[key];return t==='*'?false:!(t||[]).includes(k)}
 function submitForm(){
-  const{key,id}=formCtx;const E=ENT[key];const data={};const newSig=formCtx.sig||null,newTSig=formCtx.tsig||null;
-  for(const f of E.fields){const el=$('#f_'+f.k);if(!el||fieldRO(key,f.k)||f.t==='file'||f.t==='files'||f.t==='oblig'||f.t==='signature'||f.t==='period')continue;
+  const{key,id}=formCtx;const E=ENT[key];const data={};
+  if(key==='quotes'&&$('#qi_rows')){data.items=qiRead();if(data.items.length&&$('#f_amount'))$('#f_amount').value=Math.round(qiTotal(data.items)*100)/100}const newSig=formCtx.sig||null,newTSig=formCtx.tsig||null;
+  for(const f of E.fields){const el=$('#f_'+f.k);if(!el||fieldRO(key,f.k)||f.t==='file'||f.t==='files'||f.t==='oblig'||f.t==='signature'||f.t==='period'||f.t==='qitems')continue;
     let v=el.value.trim();if(f.t==='number'&&v!=='')v=Number(v);if(f.t==='email')v=v.toLowerCase();data[f.k]=v;
     if(f.req&&(v===''||v==null)){toast('برجاء إدخال: '+f.l);el.focus();return}}
   if(isTech()&&key==='logs')data.techId=ME.techId;
@@ -691,6 +697,7 @@ function submitForm(){
   if(key==='clients'&&!id&&ui.pendingLead){const pl=ui.pendingLead;ui.pendingLead=null;setTimeout(()=>{const l=byId('leads',pl),c=db.clients[db.clients.length-1];if(l&&c){l.clientId=c.id;put('leads',l);render()}},50)}
   if(key==='jobs'&&!id&&ui.pendingQuote){const pq=ui.pendingQuote;ui.pendingQuote=null;setTimeout(()=>{const q=byId('quotes',pq),j=db.jobs[db.jobs.length-1];if(q&&j){q.jobId=j.id;put('quotes',q);render()}},50)}
   if(key==='letters'&&!data.letterNo)data.letterNo=nextLetterNo();
+  if(key==='quotes'&&!id)ui.showQuoteAfter=1;
   if(key==='quotes'){if(!data.refNo)data.refNo=nextQuoteNo();if((db.quotes||[]).some(x=>x.id!==id&&String(x.refNo).trim()===String(data.refNo).trim())){toast('رقم المرجع مسجل من قبل');return}
     if(data.qstatus==='مقبول ✅'&&!(byId('quotes',id)||{}).acceptedAt)data.acceptedAt=today()}
   if(key==='invoices'){
@@ -749,6 +756,7 @@ function submitForm(){
   if(rmMulti.length){rmMulti.forEach(fid=>{if(!isTech())Files.del(fid)});obj.attachments=(obj.attachments||[]).filter(a=>!rmMulti.includes(a.id));put(key,obj)}
   if(multi.length)uploadMany(key,obj,multi);
   if(key==='visits'&&(newSig||newTSig))setTimeout(()=>showVisitReport(obj.id),350);
+  if(key==='quotes'&&ui.showQuoteAfter){ui.showQuoteAfter=0;setTimeout(()=>showQuote(obj.id),400)}
   if(key==='invoices'){oblRm.forEach(fid=>Files.del(fid));for(const k in oblNew)uploadOblig(obj,k,oblNew[k])}
   if(key==='techs'&&MODE==='cloud'){
     const own=e=>OWNER_EMAILS.includes(String(e||'').toLowerCase());
@@ -837,7 +845,7 @@ const COLS={
   {h:'الصلاحية',cls:'nowrap',s:r=>r.validUntil||'',v:r=>r.validUntil?`${fmt(r.validUntil)}${quoteExpired(r)?'<br>'+badge('انتهت صلاحيته'):''}`:'—'},
   {h:'المتابعة',cls:'nowrap',s:r=>quoteOpen(r)?(r.followDate||'9999'):'~',v:r=>r.followDate&&quoteOpen(r)?(()=>{const d=Math.round((parse(r.followDate)-parse(today()))/864e5);return`${fmt(r.followDate)}<br><b class="small" style="color:${d<=0?'var(--red)':d<=3?'var(--amber)':'var(--muted)'}">${d<0?'متأخرة '+(-d)+' يوم':d===0?'اليوم':'بعد '+d+' يوم'}</b>`})():'—'},
   {h:'الحالة',v:r=>`${badge(r.qstatus||'مرسل — في انتظار الرد')}${quoteDue(r)?'<br>'+badge('متابعة مستحقة'):''}`},
-  {h:'',v:r=>act('quotes',r.id,quoteOpen(r)?`<button class="btn sm primary" onclick="openForm('quotes','${r.id}',{qstatus:'مقبول ✅'})">✓ مقبول</button><button class="btn sm" onclick="followUpQuote('${r.id}')">📞 تمت المتابعة</button><button class="btn sm danger" onclick="openForm('quotes','${r.id}',{qstatus:'مرفوض'})">✗ مرفوض</button>`:r.qstatus==='مقبول ✅'&&!r.jobId?`<button class="btn sm navy" onclick="quoteToJob('${r.id}')">🏗️ تحويل لعمل</button>`:'')}],
+  {h:'',v:r=>act('quotes',r.id,`<button class="btn sm navy" onclick="showQuote('${r.id}')">📄 العرض</button>`+(quoteOpen(r)?`<button class="btn sm primary" onclick="openForm('quotes','${r.id}',{qstatus:'مقبول ✅'})">✓ مقبول</button><button class="btn sm" onclick="followUpQuote('${r.id}')">📞 تمت المتابعة</button><button class="btn sm danger" onclick="openForm('quotes','${r.id}',{qstatus:'مرفوض'})">✗ مرفوض</button>`:r.qstatus==='مقبول ✅'&&!r.jobId?`<button class="btn sm navy" onclick="quoteToJob('${r.id}')">🏗️ تحويل لعمل</button>`:''))}],
  letters:(withClient=true)=>[
   {h:'رقم الخطاب',s:r=>r.letterNo,v:r=>`<span class="ref">${esc(r.letterNo||'')}</span>${(r.attachments||[]).length?`<div class="btns" style="margin-top:4px">${r.attachments.map((a,i)=>`<button class="btn att" onclick="openFile('${a.id}')" title="${esc(a.name)}">📎 ${r.attachments.length>1?i+1:'نسخة'}</button>`).join('')}</div>`:''}`},
   {h:'التاريخ',cls:'nowrap',s:r=>r.date||'',v:r=>fmt(r.date)},
@@ -1211,7 +1219,7 @@ function bAdd(id){const c=curCat();if(!c)return;const x=catIndex(c)[id];if(!x)re
   if(e)e.qty++;else b.push({cat:c.meta.id,cur:m.currency||'EUR',title:m.offerTitle||'',id,name:x.it.model||x.it.desc,desc:x.it.model?x.it.desc||'':'',code:x.it.code||x.it.codeOpt||'',fam:x.f.name,eur:x.it.price,p2:x.it.price2||null,
     specs:(x.it.specs||[]).slice(0,4).map(([a,v])=>a+': '+v).join(' · '),qty:1});
   bSet(b);toast('اتضاف للعرض ✅ ('+b.reduce((a,i)=>a+i.qty,0)+')');catBasketRender()}
-function bQty(i,v){const b=bGet();b[i].qty=Math.max(1,+v||1);bSet(b);catBasketRender()}
+function bQty(i,v){const b=bGet();b[i].qty=Math.max(1,+v||1);bSet(b);setTimeout(catBasketRender,0)}
 function bDel(i){const b=bGet();b.splice(i,1);bSet(b);catBasketRender()}
 function bText(withSpecs=true){return bGet().map((i,k)=>{const u=bUnit(i);return`${k+1}) ${i.qty} × ${i.name}${i.desc?' — '+i.desc:''}${i.code?' — كود '+i.code:''}${withSpecs&&i.specs?'\n   '+i.specs:''}\n   سعر الوحدة: ${u!=null?fEgp(u):fCur(i.eur,bCur(i))}${i.qty>1?' · الإجمالي: '+(u!=null?fEgp(u*i.qty):fCur(i.eur*i.qty,bCur(i))):''}`}).join('\n')}
 function bTotals(){const b=bGet();let g=0,miss=false;const byCur={},byCur2={};b.forEach(i=>{const u=bUnit(i);if(u==null)miss=true;else g+=u*i.qty;byCur[bCur(i)]=(byCur[bCur(i)]||0)+i.eur*i.qty;if(i.p2!=null)byCur2[bCur(i)]=(byCur2[bCur(i)]||0)+i.p2*i.qty});return{g:miss?null:g,byCur,byCur2}}
@@ -1219,7 +1227,8 @@ const fByCur=o=>Object.entries(o).map(([c,v])=>fCur(v,c)).join(' + ');
 function bCopy(){const T=bTotals(),t=bText()+'\n\nالإجمالي: '+(T.g!=null?fEgp(T.g):fByCur(T.byCur));navigator.clipboard.writeText(t).then(()=>toast('اتنسخ ✅')).catch(()=>prompt('انسخ النص:',t))}
 function bQuote(){const T=bTotals(),b=bGet();if(T.g==null&&!confirm('فيه أصناف لسه ما اتحددلهاش تسعير بالجنيه (سعر اليورو في إعدادات التسعير) — المبلغ هيتحسب صفر. تكمل؟'))return;
   const titles=[...new Set(b.map(i=>i.title).filter(Boolean))];
-  openForm('quotes',null,{subject:(titles.join(' + ')||'توريد معدات')+':\n'+bText(false),amount:Math.round(T.g||0),date:today()})}
+  const items=b.map(i=>{const u=bUnit(i);return{desc:[i.name,i.desc,i.code?'كود '+i.code:'',i.specs].filter(Boolean).join('\n'),qty:i.qty,price:u!=null?Math.round(u*100)/100:0}});
+  openForm('quotes',null,{subject:titles.join(' + ')||'توريد معدات',items,amount:Math.round(T.g||0),date:today()})}
 function catBasketRender(){const el=$('#catBasket');if(!el)return;const b=bGet();if(!b.length){el.innerHTML='';return}const T=bTotals(),H2=b.some(i=>i.p2!=null);
   el.innerHTML=`<div class="card" style="border:2px solid var(--green)"><h2>🧾 العرض اللي بتجهزه (${b.reduce((a,i)=>a+i.qty,0)} قطعة)</h2><div class="table-wrap"><table${rzTable('cat_basket'+(H2?'2':''))}><thead><tr>${['الصنف','الكمية','سعر الكتالوج / الموزع',...(H2?['سعر المستهلك']:[]),'سعر البيع للوحدة','الإجمالي',...(H2?['ربحك']:[]),''].map((h,i)=>rzTh('cat_basket'+(H2?'2':''),i,h)).join('')}</tr></thead><tbody>
    ${b.map((i,k)=>{const u=bUnit(i);return`<tr><td><div class="cv"><b dir="ltr">${esc(i.name)}</b><div class="small muted">${esc(i.fam)}${i.code?' · '+esc(i.code):''}</div></div></td><td><input type="number" min="1" value="${i.qty}" style="width:60px" onchange="bQty(${k},this.value)"></td><td class="nowrap">${fCur(i.eur,bCur(i))}</td>${H2?`<td class="nowrap">${i.p2!=null?fCur(i.p2,bCur(i)):'—'}</td>`:''}<td class="nowrap">${fEgp(u)}</td><td class="nowrap"><b>${fEgp(u==null?null:u*i.qty)}</b></td>${H2?`<td class="nowrap small">${bCur(i)==='EGP'&&u!=null?fEgp((u-i.eur)*i.qty):'—'}</td>`:''}<td><button class="btn sm danger" onclick="bDel(${k})">✕</button></td></tr>`}).join('')}
@@ -1765,6 +1774,89 @@ function visitReportHTML(v){
    <div class="sigcol"><div class="rep-sec">توقيع الفني</div><div class="sigbox">${v.techSignature?`<img src="${v.techSignature}" alt="إمضاء الفني">`:''}</div><div class="small">الاسم: <b>${v.extTech?esc(v.extTech):t?esc(t.name):''}</b></div><div class="small">تاريخ ووقت التوقيع: <b>${v.techSignedAt?fmtDT(v.techSignedAt):''}</b></div></div></div>
   <div class="rep-foot">صدر بتاريخ ${fmtDT(new Date().toISOString())} — <bdi dir="ltr">${esc(db.settings.companyEn||'Delta Trading Co.')}</bdi></div></div>`;
 }
+/* ===================== 🖋️ هوية عروض الأسعار (Letterhead + ختم + إمضاء) ===================== */
+const QT_DEF={validity:'سارى لمدة شهر.',delivery:'خلال شهر من تاريخ استلام أمر التوريد.',warranty:'حسب ضمان الشركة المصنعة.',payment:'100% عند التوريد والتركيب والتسليم مباشرة — تحويل بنكي أو بشيك مقبول الدفع باسم شركة Delta Trading Co.'};
+const QT_LBL={validity:'صلاحية العرض',delivery:'التوريد',warranty:'ضمان',payment:'طريقة السداد'};
+const qtDef=k=>(db.settings.qt||{})[k]??QT_DEF[k];
+const BRAND={};
+async function brandImg(k){const id=(db.settings.brand||{})[k];if(!id)return'';if(BRAND[k]&&BRAND[k].id===id)return BRAND[k].url;
+  try{const b=await Files.get(id);if(!b)return'';const url=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});BRAND[k]={id,url};return url}catch(e){console.error(e);return''}}
+function brandCard(){const s=db.settings,b=s.brand||{},qt=s.qt||{};
+  const slot=(k,l,hint)=>`<div class="f"><label>${l}</label><div class="small muted" style="margin-bottom:4px">${hint}</div>
+   <div id="bp_${k}" style="height:90px;border:1px dashed #cfd5e2;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fafbfc;margin-bottom:6px" class="small muted">${b[k]?'⏳':'— مفيش —'}</div>
+   <div class="btns"><label class="btn sm primary" style="cursor:pointer">📤 رفع صورة<input type="file" accept="image/*" style="display:none" onchange="brandUp('${k}',this)"></label>${b[k]?`<button class="btn sm danger" onclick="brandDel('${k}')">حذف</button>`:''}</div></div>`;
+  setTimeout(()=>['letterhead','stamp','signature'].forEach(async k=>{const u=await brandImg(k),el=$('#bp_'+k);if(el&&u)el.innerHTML=`<img src="${u}" style="max-height:84px;max-width:100%">`}),0);
+  return`<div class="card"><h2>🖋️ شكل عرض السعر (Letterhead والختم والإمضاء)</h2>
+   <p class="small" style="margin-top:0">الصور دي بتتحفظ للمدير بس، وبتظهر في كل عرض سعر بيطلع من البرنامج (طباعة / PDF / واتساب).</p>
+   <div class="fgrid">${slot('letterhead','🗒️ ورقة الـ Letterhead (صفحة A4 كاملة)','صورة الورقة الفاضية باللوجو فوق والعنوان تحت')}${slot('stamp','🔵 الختم','صورة الختم — يفضّل PNG بخلفية شفافة')}${slot('signature','✍️ الإمضاء (اختياري)','صورة إمضائك على ورقة بيضا')}
+   <div class="f"><label>اسم الموقّع</label><input id="br_signName" value="${esc(s.signName||'')}" placeholder="مثال: م/ الاسم"></div>
+   <div class="f"><label>المسمى الوظيفي</label><input id="br_signTitle" value="${esc(s.signTitle||'المدير العام')}"></div>
+   <div class="f full"><label>مقدمة العرض</label><textarea id="br_intro" rows="2">${esc(s.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-')}</textarea></div>
+   ${Object.keys(QT_DEF).map(k=>`<div class="f"><label>شروط العرض — ${QT_LBL[k]} (افتراضي)</label><input id="br_qt_${k}" value="${esc(qt[k]??QT_DEF[k])}"></div>`).join('')}</div>
+   <div class="btns" style="margin-top:10px"><button class="btn primary" onclick="brandSave()">حفظ</button></div></div>`}
+async function brandUp(k,inp){const f=inp.files[0];inp.value='';if(!f)return;toast('⏳ جاري الرفع…');
+  try{const fid=uid(),old=(db.settings.brand||{})[k];await Files.put(fid,f,'brand');db.settings.brand={...(db.settings.brand||{}),[k]:fid};putSettings();if(old)Files.del(old);delete BRAND[k];toast('تم الرفع ✅');render()}
+  catch(e){console.error(e);toast('❌ لم يتم الرفع: '+(e.code||e.message))}}
+function brandSigPad(){
+  const w=document.createElement('div');w.id='bsig';w.style.cssText='position:fixed;inset:0;background:rgba(10,14,40,.85);z-index:3000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px';
+  w.innerHTML=`<div style="color:#fff;margin-bottom:8px;font-weight:700">✍️ امضي في المربع الأبيض (بالصباع أو الماوس)</div><canvas id="bsigC" style="background:#fff;border-radius:12px;touch-action:none;width:min(92vw,720px);height:min(46vh,280px)"></canvas>
+   <div class="btns" style="margin-top:12px"><button class="btn primary" onclick="brandSigSave()">💾 حفظ الإمضاء</button><button class="btn" onclick="brandSigClear()">🧹 مسح</button><button class="btn" onclick="document.getElementById('bsig').remove()">إلغاء</button></div>`;
+  document.body.appendChild(w);const c=$('#bsigC'),r=c.getBoundingClientRect(),dpr=window.devicePixelRatio||1;c.width=r.width*dpr;c.height=r.height*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);g.lineWidth=2.6;g.lineCap='round';g.lineJoin='round';g.strokeStyle='#0b2a8a';
+  let dn=false,lx=0,ly=0;c._ink=false;const pt=e=>{const b=c.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+  c.onpointerdown=e=>{dn=true;c.setPointerCapture(e.pointerId);[lx,ly]=pt(e)};c.onpointermove=e=>{if(!dn)return;const[x,y]=pt(e);g.beginPath();g.moveTo(lx,ly);g.lineTo(x,y);g.stroke();lx=x;ly=y;c._ink=true};c.onpointerup=()=>dn=false}
+function brandSigClear(){const c=$('#bsigC');c.getContext('2d').clearRect(0,0,c.width,c.height);c._ink=false}
+function brandSigSave(){const c=$('#bsigC');if(!c._ink){toast('امضي الأول');return}
+  // قص المساحة الفاضية حوالين الإمضاء
+  const g=c.getContext('2d'),d=g.getImageData(0,0,c.width,c.height).data;let x0=c.width,y0=c.height,x1=0,y1=0;
+  for(let y=0;y<c.height;y+=2)for(let x=0;x<c.width;x+=2)if(d[(y*c.width+x)*4+3]>0){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  const p=12,o=document.createElement('canvas');o.width=x1-x0+2*p;o.height=y1-y0+2*p;o.getContext('2d').drawImage(c,x0-p,y0-p,o.width,o.height,0,0,o.width,o.height);
+  o.toBlob(b=>{document.getElementById('bsig').remove();brandUp('signature',{files:[new File([b],'signature.png',{type:'image/png'})],set value(v){}})},'image/png')}
+function brandDel(k){if(!confirm('حذف الصورة؟'))return;const old=(db.settings.brand||{})[k];if(old)Files.del(old);const b={...(db.settings.brand||{})};delete b[k];db.settings.brand=b;delete BRAND[k];putSettings();render()}
+function brandSave(){const s=db.settings;s.signName=$('#br_signName').value.trim();s.signTitle=$('#br_signTitle').value.trim();s.quoteIntro=$('#br_intro').value.trim();
+  s.qt={};Object.keys(QT_DEF).forEach(k=>s.qt[k]=$('#br_qt_'+k).value.trim());putSettings();toast('تم الحفظ ✅')}
+/* ===================== 💼 مستند عرض السعر ===================== */
+const QUOTE_TERMS='• الأسعار بالجنيه المصري.\n• شروط الدفع: 50% مقدم مع أمر التوريد، والباقي عند التسليم.\n• مدة التوريد والتركيب: يتم الاتفاق عليها عند التعاقد.\n• الضمان: حسب ضمان الشركة المصنعة.\n• العرض ساري حتى التاريخ الموضح أعلاه.';
+const qiRow=(it={})=>it.head?`<tr class="qi-row qi-h" style="background:#eef2f8"><td colspan="4"><input class="qi-d" value="${esc(it.desc||'')}" placeholder="عنوان مجموعة (مثال: غسالة رقم 2 / الدور الأرضي)" style="width:100%;font-weight:700"></td><td><button type="button" class="btn sm danger" onclick="this.closest('tr').remove();qiCalc()">✕</button></td></tr>`:`<tr class="qi-row"><td><textarea class="qi-d" rows="2" placeholder="البيان (الموديل والمواصفات)" oninput="qiCalc()">${esc(it.desc||'')}</textarea></td>
+  <td><input class="qi-q" type="number" min="0" step="any" value="${it.qty??1}" style="width:70px" oninput="qiCalc()"></td>
+  <td><input class="qi-p" type="number" min="0" step="any" value="${it.price??''}" style="width:110px" oninput="qiCalc()"></td>
+  <td class="qi-t nowrap">—</td><td><button type="button" class="btn sm danger" onclick="this.closest('tr').remove();qiCalc()">✕</button></td></tr>`;
+function qiEditor(items){setTimeout(qiCalc,0);return`<div class="table-wrap"><table><thead><tr><th>البيان</th><th>الكمية</th><th>سعر الوحدة (ج.م)</th><th>الإجمالي</th><th></th></tr></thead><tbody id="qi_rows">${items.map(qiRow).join('')}</tbody>
+  <tfoot><tr><td colspan="3"><b>الإجمالي</b></td><td id="qi_sum" class="nowrap"><b>—</b></td><td></td></tr></tfoot></table></div>
+  <div class="btns" style="margin-top:6px"><button type="button" class="btn sm" onclick="$('#qi_rows').insertAdjacentHTML('beforeend',qiRow());qiCalc()">+ بند</button><button type="button" class="btn sm" onclick="$('#qi_rows').insertAdjacentHTML('beforeend',qiRow({head:true}))">+ عنوان مجموعة</button><button type="button" class="btn sm" onclick="closeModal();location.hash='#/sales';ui.salesTab='catalog';render()">📚 اختار من الكتالوج</button></div>`}
+function qiRead(){return[...document.querySelectorAll('#qi_rows .qi-row')].map(r=>r.classList.contains('qi-h')?{head:true,desc:r.querySelector('.qi-d').value.trim()}:({desc:r.querySelector('.qi-d').value.trim(),qty:Number(r.querySelector('.qi-q').value)||0,price:Number(r.querySelector('.qi-p').value)||0})).filter(x=>x.desc||x.price)}
+const qiTotal=items=>items.filter(x=>!x.head).reduce((a,x)=>a+(Number(x.qty)||0)*(Number(x.price)||0),0);
+function qiCalc(){const rows=[...document.querySelectorAll('#qi_rows .qi-row:not(.qi-h)')];rows.forEach(r=>{const t=(Number(r.querySelector('.qi-q').value)||0)*(Number(r.querySelector('.qi-p').value)||0);r.querySelector('.qi-t').textContent=t?money(t):'—'});
+  const it=qiRead(),sum=qiTotal(it);if($('#qi_sum'))$('#qi_sum').innerHTML=`<b>${sum?money(sum):'—'}</b>`;if(it.length&&$('#f_amount')){$('#f_amount').value=Math.round(sum*100)/100;$('#f_amount').readOnly=true}else if($('#f_amount'))$('#f_amount').readOnly=false}
+const bidi=t=>esc(t).replace(/([A-Za-z][A-Za-z0-9 .&\-\/]*[A-Za-z0-9.])/g,'<bdi dir="ltr">$1</bdi>');
+function quoteDocHTML(q,B={}){const c=cl(q.clientId)||{},items=q.items||[],S=db.settings,incl=String(q.vat||'').startsWith('شامل');
+  const td='padding:5px 7px;border:1px solid #333;vertical-align:middle;font-size:13px',th=td+';background:#d9d9d9;font-weight:700;text-align:center';
+  let n=0;const lh=B.letterhead;
+  const terms=[['validity',q.tValidity],['delivery',q.tDelivery],['warranty',q.tWarranty],['payment',q.tPayment]].filter(x=>x[1]);
+  return`<div id="repDoc" dir="rtl" style="position:relative;width:794px;min-height:1123px;box-sizing:border-box;margin:auto;background:#fff ${lh?`url(${lh})`:''} top center/794px 1123px repeat-y;padding:${lh?'112px 48px 150px':'30px 40px'};font-family:'Times New Roman',Tahoma,serif;color:#000;font-size:14px;line-height:1.55">
+   ${lh?'':`<div class="rep-head"><img src="${LOGO}"><div style="text-align:left;font-size:12px"><bdi dir="ltr">${esc(S.companyEn||'Delta Trading Co.')}</bdi><br><bdi dir="ltr">${esc(S.email||'')}</bdi></div></div>`}
+   <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:18px"><span>التاريخ: <bdi dir="ltr">${String(q.date||'').replace(/-/g,'/')}</bdi></span><span dir="ltr">Ref: ${esc(q.refNo||'')}</span></div>
+   <div style="font-weight:700;margin-bottom:4px">الســــــــــــادة/ ${esc(c.name||'')}</div>
+   ${q.contactName||c.contact?`<div style="font-weight:700;margin-bottom:4px">عنــــــــــاية/ ${esc(q.contactName||c.contact)}</div>`:''}
+   <div style="font-weight:700;margin-bottom:10px">تحية طيبة وبعد،</div>
+   <div style="text-align:center;font-weight:700;margin-bottom:8px"><span style="text-decoration:underline">الموضــــــوع: ${esc(String(q.subject||'').split('\n')[0])}</span></div>
+   <div style="font-weight:700;margin-bottom:10px">${bidi(S.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-')}</div>
+   <table style="width:100%;border-collapse:collapse;margin-bottom:22px"><thead><tr><th style="${th};width:28px">م</th><th style="${th}">البيان</th><th style="${th};width:50px">العدد</th><th style="${th};width:95px">سعر القطعة</th><th style="${th};width:120px">إجمالي السعر (ج.م)</th></tr></thead><tbody>
+    ${items.length?items.map(x=>x.head?`<tr><td colspan="5" style="${td};background:#dce6f1;text-align:center;font-weight:700">${esc(x.desc)}</td></tr>`:`<tr><td style="${td};text-align:center">${++n}</td><td style="${td}">${String(x.desc||'').split('\n').map((l,i)=>`<div dir="auto" style="${i?'font-size:11.5px;color:#333':''}">${esc(l)}</div>`).join('')}</td><td style="${td};text-align:center">${x.qty}</td><td style="${td};text-align:center">${Number(x.price).toLocaleString('en-US')}</td><td style="${td};text-align:center">${((Number(x.qty)||0)*(Number(x.price)||0)).toLocaleString('en-US')}</td></tr>`).join('')
+      :`<tr><td style="${td};text-align:center">1</td><td style="${td};white-space:pre-wrap">${esc(q.subject||'')}</td><td style="${td};text-align:center">1</td><td style="${td};text-align:center">${Number(q.amount||0).toLocaleString('en-US')}</td><td style="${td};text-align:center">${Number(q.amount||0).toLocaleString('en-US')}</td></tr>`}
+    <tr><td colspan="4" style="${td};font-weight:700">الإجمالي ${incl?'شامل':'غير شامل'} الضريبة</td><td style="${td};text-align:center;font-weight:700">${Number(q.amount||0).toLocaleString('en-US')}</td></tr></tbody></table>
+   ${terms.length?`<table style="width:100%;border-collapse:collapse;margin-bottom:14px"><tr><th colspan="2" style="padding:5px;border:1px solid #000;background:#000;color:#fff;font-size:14px">شــــــــروط العــــــــرض</th></tr>
+     ${terms.map(([k,v])=>`<tr><td style="${td};width:150px;font-weight:700">▪ &nbsp;${QT_LBL[k]}</td><td style="${td}">${bidi(v)}</td></tr>`).join('')}</table>`:''}
+   ${q.terms?`<div style="white-space:pre-wrap;margin-bottom:12px;font-size:13px">${esc(q.terms)}</div>`:''}
+   <div style="text-align:center;font-weight:700;margin:6px 0 14px">"و تفضلوا بقبول فائق الاحترام"</div>
+   <div style="width:270px;text-align:center;font-weight:700;position:relative;margin-right:auto">${B.signature?`<img src="${B.signature}" style="max-height:60px;max-width:200px;display:block;margin:0 auto -6px">`:''}
+    ${S.signName?`<div>${esc(S.signName)}</div>`:''}${S.signTitle?`<div>${esc(S.signTitle)}</div>`:''}
+    ${B.stamp?`<img src="${B.stamp}" style="width:210px;display:block;margin:4px auto 0;opacity:.92">`:''}</div>
+  </div>`}
+async function showQuote(id){const q=byId('quotes',id);if(!q)return;closeReport();
+  const B={letterhead:await brandImg('letterhead'),stamp:await brandImg('stamp'),signature:await brandImg('signature')};
+  const w=document.createElement('div');w.id='repView';w.className='repview';
+  w.innerHTML=`<div class="rep-bar no-print"><b>💼 عرض سعر ${esc(q.refNo||'')}</b><div class="btns"><button class="btn" onclick="printReport()">🖨️ طباعة</button><button class="btn navy" onclick="reportPdf('save')">📄 حفظ PDF</button><button class="btn wa" onclick="reportPdf('wa')">🟢 إرسال واتساب</button><button class="btn" onclick="closeReport();openForm('quotes','${q.id}')">✏️ تعديل</button><button class="btn" onclick="closeReport()">إغلاق</button></div></div><div class="rep-paper" style="max-width:none;overflow:auto">${quoteDocHTML(q,B)}</div>${B.letterhead?'':`<div class="no-print small" style="text-align:center;color:#fff;margin:8px">💡 ارفع الـ Letterhead والختم من الإعدادات عشان يظهروا في العرض</div>`}`;
+  w.dataset.qid=id;document.body.appendChild(w);document.body.style.overflow='hidden'}
 function showVisitReport(id){
   const v=byId('visits',id);if(!v)return;closeReport();
   const w=document.createElement('div');w.id='repView';w.className='repview';
@@ -1775,20 +1867,20 @@ function closeReport(){const w=$('#repView');if(w)w.remove();document.body.style
 function printReport(){const d=$('#repDoc');if(!d)return;$('#printArea').innerHTML=d.outerHTML;document.body.classList.add('print-single');window.print();setTimeout(()=>document.body.classList.remove('print-single'),600)}
 function loadScript(u){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${u}"]`))return res();const sc=document.createElement('script');sc.src=u;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
 async function reportPdf(mode){
-  const id=$('#repView')?.dataset.vid,v=byId('visits',id),c=cl(v?.clientId)||{};if(!v)return;
+  const rv=$('#repView'),qid=rv?.dataset.qid,q=qid?byId('quotes',qid):null,id=rv?.dataset.vid,v=q?null:byId('visits',id),c=cl((q||v)?.clientId)||{};if(!v&&!q)return;
   toast('جاري تجهيز ملف PDF...');
   try{
     await loadScript('libs/html2canvas.min.js');
     await loadScript('libs/jspdf.umd.min.js');
-    const wrap=document.createElement('div');wrap.style.cssText='position:fixed;top:0;left:-12000px;width:794px;padding:26px 30px;background:#fff;direction:rtl;z-index:-1';
+    const wrap=document.createElement('div');wrap.style.cssText=`position:fixed;top:0;left:-12000px;width:794px;padding:${q?'0':'26px 30px'};background:#fff;direction:rtl;z-index:-1`;
     wrap.innerHTML=$('#repDoc').outerHTML;wrap.firstElementChild.removeAttribute('id');document.body.appendChild(wrap);
-    let cnv;try{cnv=await html2canvas(wrap,{scale:2,backgroundColor:'#ffffff',useCORS:true,windowWidth:1100})}finally{wrap.remove()}
-    const {jsPDF}=window.jspdf,pdf=new jsPDF({orientation:'p',unit:'mm',format:'a4'}),W=210,H=297,m=8,iw=W-2*m,ih=cnv.height*iw/cnv.width,img=cnv.toDataURL('image/jpeg',0.92);
+    let cnv;try{cnv=await html2canvas(wrap,{scale:2,backgroundColor:'#ffffff',useCORS:true,windowWidth:q?794:1100})}finally{wrap.remove()}
+    const {jsPDF}=window.jspdf,pdf=new jsPDF({orientation:'p',unit:'mm',format:'a4'}),W=210,H=297,m=q?0:8,iw=W-2*m,ih=cnv.height*iw/cnv.width,img=cnv.toDataURL('image/jpeg',0.92);
     if(ih<=H-2*m)pdf.addImage(img,'JPEG',m,m,iw,ih);
     else if(ih<=(H-2*m)*1.3){const fh=H-2*m,fw=iw*fh/ih;pdf.addImage(img,'JPEG',(W-fw)/2,m,fw,fh)}
     else{const ph=(H-2*m)*cnv.width/iw;for(let y=0,pg=0;y<cnv.height;y+=ph,pg++){const part=document.createElement('canvas');part.width=cnv.width;part.height=Math.min(ph,cnv.height-y);part.getContext('2d').drawImage(cnv,0,y,cnv.width,part.height,0,0,cnv.width,part.height);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*iw/cnv.width)}}
-    const name=`تقرير زيارة ${v.no.replace(/\//g,'-')}.pdf`,blob=pdf.output('blob'),file=new File([blob],name,{type:'application/pdf'});
-    const msg=`السلام عليكم ${c.contact||''}\nمرفق تقرير زيارة الصيانة رقم ${v.no} بتاريخ ${fmt(v.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`;
+    const name=q?`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.pdf`:`تقرير زيارة ${v.no.replace(/\//g,'-')}.pdf`,blob=pdf.output('blob'),file=new File([blob],name,{type:'application/pdf'});
+    const msg=q?`السلام عليكم ${q.contactName||c.contact||''}\nمرفق عرض السعر رقم ${q.refNo||''} بتاريخ ${fmt(q.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`:`السلام عليكم ${c.contact||''}\nمرفق تقرير زيارة الصيانة رقم ${v.no} بتاريخ ${fmt(v.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`;
     if(mode==='wa'&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name,text:msg});return}catch(e){if(e.name==='AbortError')return}}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
     if(mode==='wa'){toast('تم تنزيل ملف PDF — أرفقه في محادثة الواتساب');const n=waNum(c.phone);setTimeout(()=>window.open(n?`https://wa.me/${n}?text=${encodeURIComponent(msg)}`:`https://wa.me/?text=${encodeURIComponent(msg)}`,'_blank'),600)}
@@ -1818,6 +1910,7 @@ function viewSettings(){
   const s=db.settings;
   const mgrs=(db.users||[]).filter(u=>u.role==='manager').map(u=>u.email);
   $('#main').innerHTML=`<div class="page-head"><h1>الإعدادات والنسخ الاحتياطي</h1></div>
+  ${isTech()?'':brandCard()}
   ${MODE==='local'?`<div class="alert"><span>💻 البرنامج يعمل الآن في <b>الوضع المحلي</b>: البيانات على هذا الجهاز فقط ولا يوجد تسجيل دخول. لتفعيل الدخول بحساب Gmail للمدير والفنيين ومشاركة البيانات بين الأجهزة، اتبع خطوات ربط Firebase في ملف README.</span></div>`
    :`<div class="card"><h2>👤 حسابات الدخول</h2><p class="small" style="margin-top:0">المدير الرئيسي: <span dir="ltr"><b>${OWNER_EMAILS.map(esc).join(', ')}</b></span> (صلاحيات كاملة).<br>الموظفين: يدخلون بحساب Gmail المسجل في <a href="#/techs">صفحة الموظفين</a> — اللي وظيفته <b>مدير</b> أو <b>مدير مساعد</b> ليه كل الصلاحيات، والإداري والفنيين يشوفوا شغلهم ومهامهم بس.</p>
    <div class="f"><label>مديرين إضافيين (Gmail — كل بريد في سطر)</label><textarea id="s_managers" dir="ltr" placeholder="manager@gmail.com">${esc(mgrs.join('\n'))}</textarea></div>
