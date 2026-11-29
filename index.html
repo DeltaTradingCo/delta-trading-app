@@ -2060,14 +2060,20 @@ function printReport(){const d=$('#repDoc');if(!d)return;$('#printArea').innerHT
   if(qp){st=document.createElement('style');st.textContent='@page{size:A4;margin:0}';document.head.appendChild(st)}
   document.body.classList.add('print-single');window.print();setTimeout(()=>{document.body.classList.remove('print-single');if(st)st.remove()},600)}
 function loadScript(u){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${u}"]`))return res();const sc=document.createElement('script');sc.src=u;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+function waPrompt(url,who,file){$('#waBox')?.remove();const d=document.createElement('div');d.id='waBox';
+  d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;direction:rtl';
+  d.innerHTML=`<div style="background:#fff;border-radius:14px;padding:22px 26px;max-width:440px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.3)">
+    <div style="font-size:17px;font-weight:700;margin-bottom:6px">✅ ملف الـ PDF اتحفظ</div>
+    <div style="font-size:13px;color:#555;margin-bottom:16px">${esc(file)}<br>دوس الزرار يفتح برنامج واتساب على محادثة ${esc(who)||'العميل'}، وبعدين اسحب الملف جوه الشات 📎</div>
+    <a id="waGo" href="${url}" class="btn wa" style="font-size:16px;padding:10px 22px;text-decoration:none;display:inline-block">🟢 افتح واتساب</a>
+    <button class="btn" style="margin-inline-start:8px" onclick="$('#waBox').remove()">إغلاق</button></div>`;
+  document.body.appendChild(d);d.onclick=e=>{if(e.target===d)d.remove()};$('#waGo').onclick=()=>setTimeout(()=>d.remove(),300)}
 async function reportPdf(mode){
   const rv=$('#repView'),qid=rv?.dataset.qid,q=qid?byId('quotes',qid):null,id=rv?.dataset.vid,v=q?null:byId('visits',id),c=cl((q||v)?.clientId)||{};if(!v&&!q)return;
   toast('جاري تجهيز ملف PDF...');
   const mob=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const msg=q?`السلام عليكم ${q.contactName||c.contact||''}\nمرفق عرض السعر رقم ${q.refNo||''} بتاريخ ${fmt(q.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`:`السلام عليكم ${c.contact||''}\nمرفق تقرير زيارة الصيانة رقم ${v.no} بتاريخ ${fmt(v.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`;
   const waN=waNum(c.phone);
-  // على اللابتوب: افتح تطبيق WhatsApp Desktop فورًا (لازم يتم مع الضغطة نفسها) وبعدين جهّز الملف
-  if(mode==='wa'&&!mob){const a=document.createElement('a');a.href=`whatsapp://send?${waN?'phone='+waN+'&':''}text=${encodeURIComponent(msg)}`;document.body.appendChild(a);a.click();a.remove()}
   try{
     await loadScript('libs/html2canvas.min.js');
     await loadScript('libs/jspdf.umd.min.js');
@@ -2089,7 +2095,8 @@ async function reportPdf(mode){
     if(mode==='wa'&&mob&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name,text:msg});return}catch(e){if(e.name==='AbortError')return}}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
     if(mode==='wa'){toast(waN?'📎 الملف اتنزل — اسحبه من التنزيلات جوه المحادثة':'⚠️ العميل مالوش موبايل — اختار المحادثة، والملف اتنزل');
-      if(mob){const t=encodeURIComponent(msg);window.open(waN?`https://wa.me/${waN}?text=${t}`:`https://wa.me/?text=${t}`,'_blank')}}
+      if(mob){const t=encodeURIComponent(msg);window.open(waN?`https://wa.me/${waN}?text=${t}`:`https://wa.me/?text=${t}`,'_blank')}
+      else waPrompt(`whatsapp://send?${waN?'phone='+waN+'&':''}text=${encodeURIComponent(msg)}`,c.name||'',name)}
     else toast('تم حفظ ملف PDF ✅');
   }catch(e){console.error(e);toast('تعذّر إنشاء PDF — هيفتح الطباعة، اختار "Save as PDF"');printReport()}
 }
