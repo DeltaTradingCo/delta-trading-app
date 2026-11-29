@@ -1966,10 +1966,88 @@ async function quotePagesHTML(q,B={}){const P=quoteParts(q,B),lh=B.letterhead,PT
   return`<div id="repDoc" dir="rtl">${pages.map((pg,i)=>`<div class="qpage" style="position:relative;width:${QP.W}px;height:${QP.H}px;box-sizing:border-box;overflow:hidden;margin:0 auto 18px;background:#fff${lh?` url(${lh}) 0 0/${QP.W}px ${QP.H}px no-repeat`:''};padding:${PT}px ${QP.PX}px ${PB}px;${QFONT};box-shadow:0 2px 12px rgba(0,0,0,.25)">
     ${body(pg)}${N>1?`<div style="position:absolute;left:0;right:0;bottom:${PB-22}px;text-align:center;font-size:11px;color:#555">صفحة ${i+1} من ${N}${i<N-1?' — يتبع':''}</div>`:''}</div>`).join('')}</div>`}
 
+// بناء عرض السعر كملف Word — نفس الدالة بتشتغل في المتصفح (docx من libs/docx.iife.js) وفي Node للاختبار
+function buildQuoteDocx(D, Q){
+  const {Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,AlignmentType,BorderStyle,ImageRun,Header,
+    HorizontalPositionRelativeFrom,VerticalPositionRelativeFrom,TextWrappingType,VerticalAlign,ShadingType,TableLayoutType}=D;
+  const F='Times New Roman';
+  const run=(t,o={})=>new TextRun({text:String(t??''),rightToLeft:true,font:{ascii:F,hAnsi:F,cs:F},size:o.size||26,sizeComplexScript:o.size||26,bold:!!o.b,boldComplexScript:!!o.b,
+    color:o.color,underline:o.u?{}:undefined});
+  const P=(t,o={})=>new Paragraph({bidirectional:true,alignment:o.al||AlignmentType.START,spacing:{after:o.after??60,before:o.before||0,line:o.line||276},
+    keepNext:!!o.keepNext,children:Array.isArray(t)?t:[run(t,o)]});
+  const none={style:BorderStyle.NONE,size:0,color:'FFFFFF'},nb={top:none,bottom:none,left:none,right:none};
+  const line={style:BorderStyle.SINGLE,size:6,color:'333333'},bd={top:line,bottom:line,left:line,right:line};
+  const cell=(kids,o={})=>new TableCell({children:Array.isArray(kids)?kids:[kids],borders:o.nb?nb:bd,columnSpan:o.span,verticalAlign:VerticalAlign.CENTER,
+    width:o.w?{size:o.w,type:WidthType.DXA}:undefined,shading:o.fill?{type:ShadingType.CLEAR,color:'auto',fill:o.fill}:undefined,
+    margins:{top:50,bottom:50,left:90,right:90}});
+  const C=AlignmentType.CENTER;
+  // 1) العنوان
+  const top=new Table({visuallyRightToLeft:true,width:{size:100,type:WidthType.PERCENTAGE},layout:TableLayoutType.FIXED,columnWidths:[5233,5233],rows:[new TableRow({children:[
+    cell(P([run('التاريخ: ',{b:1}),run(Q.dateStr,{b:1})]),{nb:1,w:5233}),
+    cell(new Paragraph({alignment:AlignmentType.END,bidirectional:true,children:[new TextRun({text:'Ref: '+Q.ref,bold:true,font:F,size:26})]}),{nb:1,w:5233})]})]});
+  const body=[top,P('',{after:120}),
+    P('الســــــــــــادة/ '+Q.client,{b:1}),...(Q.contact?[P('عنــــــــــاية/ '+Q.contact,{b:1})]:[]),P('تحية طيبة وبعد،',{b:1,after:140}),
+    P([run('الموضــــــوع: '+Q.subject,{b:1,u:1})],{al:C,after:120}),P(Q.intro,{b:1,after:160})];
+  // 2) جدول البنود
+  const W=[520,5420,820,1680,2026];// م، البيان، العدد، سعر القطعة، الإجمالي (twips) — مجموع 10466
+  const hdr=['م','البيان','العدد','سعر القطعة','إجمالي السعر (ج.م)'];
+  const rows=[new TableRow({tableHeader:true,children:hdr.map((h,i)=>cell(P(h,{b:1,al:C,size:24,after:0}),{w:W[i],fill:'D9D9D9'}))})];
+  let n=0;
+  Q.items.forEach(x=>{
+    if(x.head){rows.push(new TableRow({cantSplit:true,children:[cell(P(x.desc,{b:1,al:C,size:24,after:0}),{span:5,fill:'DCE6F1'})]}));return}
+    const lines=String(x.desc||'').split('\n');
+    rows.push(new TableRow({cantSplit:true,children:[
+      cell(P(String(++n),{al:C,size:24,after:0}),{w:W[0]}),
+      cell(lines.map((l,i)=>P(l,{b:i===0,size:i?20:24,after:0,color:i?'333333':undefined})),{w:W[1]}),
+      cell(P(String(x.qty),{al:C,size:24,after:0}),{w:W[2]}),
+      cell(P(Number(x.price).toLocaleString('en-US'),{al:C,size:24,after:0}),{w:W[3]}),
+      cell(P(((Number(x.qty)||0)*(Number(x.price)||0)).toLocaleString('en-US'),{al:C,size:24,after:0}),{w:W[4]})]}))});
+  rows.push(new TableRow({cantSplit:true,children:[cell(P(`الإجمالي ${Q.incl?'شامل':'غير شامل'} الضريبة`,{b:1,size:24,after:0}),{span:4}),
+    cell(P(Number(Q.amount||0).toLocaleString('en-US'),{b:1,al:C,size:24,after:0}),{w:W[4]})]}));
+  body.push(new Table({visuallyRightToLeft:true,width:{size:100,type:WidthType.PERCENTAGE},layout:TableLayoutType.FIXED,columnWidths:W,rows}),P('',{after:200}));
+  // 3) شروط العرض
+  const TW=[2400,8066];
+  body.push(new Table({visuallyRightToLeft:true,width:{size:100,type:WidthType.PERCENTAGE},layout:TableLayoutType.FIXED,columnWidths:TW,rows:[
+    new TableRow({cantSplit:true,children:[cell(P('شــــــــروط العــــــــرض',{b:1,al:C,color:'FFFFFF',after:0}),{span:2,fill:'000000'})]}),
+    ...Q.terms.map(([l,v])=>new TableRow({cantSplit:true,children:[cell(P('▪  '+l,{b:1,size:24,after:0}),{w:TW[0]}),cell(P(v,{size:24,after:0}),{w:TW[1]})]}))]}));
+  if(Q.notes)Q.notes.split('\n').forEach((l,i)=>body.push(P(l,{size:24,before:i?0:120,after:0})));
+  body.push(P('"و تفضلوا بقبول فائق الاحترام"',{b:1,al:C,before:200,after:200,keepNext:true}));
+  // 4) الإمضاء والختم (على الشمال)
+  const E=AlignmentType.END;
+  if(Q.signName)body.push(P(Q.signName,{b:1,al:E,after:0,keepNext:true}));
+  if(Q.signTitle)body.push(P(Q.signTitle,{b:1,al:E,after:60,keepNext:true}));
+  const img=(im,w)=>new ImageRun({type:im.type,data:im.data,transformation:{width:w,height:Math.round(w*im.h/im.w)}});
+  if(Q.sig)body.push(new Paragraph({bidirectional:true,alignment:E,keepNext:!!Q.stamp,children:[img(Q.sig,Q.sigW)]}));
+  if(Q.stamp)body.push(new Paragraph({bidirectional:true,alignment:E,children:[img(Q.stamp,Q.stampW)]}));
+  // الـ Letterhead: صورة صفحة كاملة ورا الكلام في الـ Header (تتكرر في كل صفحة)
+  const headers=Q.lh?{default:new Header({children:[new Paragraph({children:[new ImageRun({type:Q.lh.type,data:Q.lh.data,transformation:{width:794,height:1123},
+    floating:{horizontalPosition:{relative:HorizontalPositionRelativeFrom.PAGE,offset:0},verticalPosition:{relative:VerticalPositionRelativeFrom.PAGE,offset:0},
+      behindDocument:true,allowOverlap:true,wrap:{type:TextWrappingType.NONE}}})]})]})}:undefined;
+  const doc=new Document({creator:'Delta Trading Co.',title:'عرض سعر '+Q.ref,styles:{default:{document:{run:{font:F,size:26}}}},
+    sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:Q.lh?1700:900,bottom:Q.lh?2300:900,left:720,right:720,header:200,footer:200}}},headers,children:body}]});
+  return Packer.toBlob?Packer.toBlob(doc):Packer.toBuffer(doc);
+}
+async function wordQuote(){const qid=$('#repView')?.dataset.qid,q=qid&&byId('quotes',qid);if(!q)return;toast('⏳ جاري تجهيز ملف Word…');
+  try{await loadScript('libs/docx.iife.js');
+    const toImg=async k=>{const u=await brandImg(k);if(!u)return null;const im=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u});if(!im)return null;
+      const bin=atob(u.split(',')[1]),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+      const t=/image\/png/.test(u)?'png':/image\/(jpe?g)/.test(u)?'jpg':/gif/.test(u)?'gif':/bmp/.test(u)?'bmp':'png';
+      if(!/png|jpe?g|gif|bmp/.test(u.slice(0,30))){const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);
+        const b2=atob(c.toDataURL('image/png').split(',')[1]),a2=new Uint8Array(b2.length);for(let i=0;i<b2.length;i++)a2[i]=b2.charCodeAt(i);return{type:'png',data:a2,w:im.naturalWidth,h:im.naturalHeight}}
+      return{type:t,data:a,w:im.naturalWidth,h:im.naturalHeight}};
+    const c=cl(q.clientId)||{},S=db.settings,z=signSz();
+    const Q={ref:q.refNo||'',dateStr:String(q.date||'').replace(/-/g,'/'),client:c.name||'',contact:q.contactName||c.contact||'',subject:qSubject(q),
+      intro:S.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-',
+      items:qItems(q).length?qItems(q):[{desc:q.subject||'',qty:1,price:Number(q.amount)||0}],amount:q.amount,incl:String(q.vat||'').startsWith('شامل'),
+      terms:[['validity',q.tValidity],['delivery',q.tDelivery],['warranty',q.tWarranty],['payment',q.tPayment]].map(([k,v])=>[QT_LBL[k],v||qtDef(k)]),
+      notes:q.terms||'',signName:S.signName||'',signTitle:S.signTitle??'المدير العام',lh:await toImg('letterhead'),stamp:await toImg('stamp'),sig:await toImg('signature'),sigW:z.sig,stampW:z.stamp};
+    const blob=await buildQuoteDocx(window.docx,Q),name=`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.docx`;
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم تنزيل ملف Word ✅')}
+  catch(e){console.error(e);toast('❌ تعذّر إنشاء ملف Word: '+e.message)}}
 async function showQuote(id){const q=byId('quotes',id);if(!q)return;closeReport();
   const B={letterhead:await brandImg('letterhead'),stamp:await brandImg('stamp'),signature:await brandImg('signature')};
   const w=document.createElement('div');w.id='repView';w.className='repview';
-  w.innerHTML=`<div class="rep-bar no-print"><b>💼 عرض سعر ${esc(q.refNo||'')}</b><div class="btns"><button class="btn" onclick="printReport()">🖨️ طباعة</button><button class="btn navy" onclick="reportPdf('save')">📄 حفظ PDF</button><button class="btn wa" onclick="reportPdf('wa')">🟢 إرسال واتساب</button><button class="btn" onclick="closeReport();openForm('quotes','${q.id}')">✏️ تعديل</button><button class="btn" onclick="closeReport()">إغلاق</button></div></div><div style="overflow:auto;padding:16px 0">${await quotePagesHTML(q,B)}</div>${B.letterhead?'':`<div class="no-print small" style="text-align:center;color:#fff;margin:8px">💡 ارفع الـ Letterhead والختم من الإعدادات عشان يظهروا في العرض</div>`}`;
+  w.innerHTML=`<div class="rep-bar no-print"><b>💼 عرض سعر ${esc(q.refNo||'')}</b><div class="btns"><button class="btn" onclick="printReport()">🖨️ طباعة</button><button class="btn navy" onclick="reportPdf('save')">📄 حفظ PDF</button><button class="btn" onclick="wordQuote()">📝 Word</button><button class="btn wa" onclick="reportPdf('wa')">🟢 إرسال واتساب</button><button class="btn" onclick="closeReport();openForm('quotes','${q.id}')">✏️ تعديل</button><button class="btn" onclick="closeReport()">إغلاق</button></div></div><div style="overflow:auto;padding:16px 0">${await quotePagesHTML(q,B)}</div>${B.letterhead?'':`<div class="no-print small" style="text-align:center;color:#fff;margin:8px">💡 ارفع الـ Letterhead والختم من الإعدادات عشان يظهروا في العرض</div>`}`;
   w.dataset.qid=id;document.body.appendChild(w);document.body.style.overflow='hidden'}
 function showVisitReport(id){
   const v=byId('visits',id);if(!v)return;closeReport();
