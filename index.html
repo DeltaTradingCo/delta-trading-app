@@ -523,8 +523,8 @@ const ENT={
   {k:'qstatus',l:'الحالة',t:'select',opts:['مرسل — في انتظار الرد','قيد التفاوض','مقبول ✅','مرفوض','منتهي الصلاحية']},
   {k:'method',l:'طريقة الإرسال',t:'select',opts:['إيميل','واتساب','تسليم باليد','مندوب / شركة شحن','أخرى']},
   {k:'contactName',l:'مرسل إلى (الشخص المسؤول)'},
-  {k:'tValidity',l:'شروط العرض — صلاحية العرض'},{k:'tDelivery',l:'شروط العرض — التوريد'},
-  {k:'tWarranty',l:'شروط العرض — الضمان'},{k:'tPayment',l:'شروط العرض — طريقة السداد'},
+  {k:'tValidity',l:'شروط العرض — صلاحية العرض',t:'qterm',list:'validity'},{k:'tDelivery',l:'شروط العرض — التوريد',t:'qterm',list:'delivery'},
+  {k:'tWarranty',l:'شروط العرض — الضمان',t:'qterm',list:'warranty'},{k:'tPayment',l:'شروط العرض — طريقة السداد',t:'qterm',list:'payment',full:1},
   {k:'terms',l:'📋 ملاحظات إضافية تظهر في العرض (اختياري)',t:'textarea',full:1},
   {k:'attachments',l:'📎 نسخة موقعة من العميل / ملف خارجي (اختياري)',t:'files',full:1},
   {k:'reply',l:'رد العميل / نتيجة المتابعة',t:'textarea',full:1},
@@ -609,6 +609,7 @@ function openForm(key,id,defaults={}){
         <div class="btns"><label class="btn primary" style="cursor:pointer">📷 تصوير الإيصال<input id="ob_${k}_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="oblPicked('${k}')"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف<input id="ob_${k}_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="oblPicked('${k}')"></label></div><div id="ob_${k}_picked" class="small muted" style="margin-top:4px"></div></div>
       </div></div></div>`}).join('');
     else if(f.t==='qitems')input=qiEditor(v||[]);
+    else if(f.t==='qterm'){const L=qtList(f.list),cust=v&&!L.includes(v);input=`<select onchange="const i=this.nextElementSibling;if(this.value==='__c'){i.style.display='';i.value='';i.focus()}else{i.style.display='none';i.value=this.value}">${L.map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(o)}</option>`).join('')}<option value="" ${v===''?'selected':''}>— بدون (ما يظهرش في العرض) —</option><option value="__c" ${cust?'selected':''}>✏️ أخرى — اكتب بنفسك…</option></select><input id="${idA}" value="${esc(v||'')}" style="margin-top:6px;${cust?'':'display:none'}" placeholder="اكتب الشرط">`}
     else if(f.t==='files')input=`${(v||[]).map(a=>`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(a.name)}</b> <span class="muted small">(${fsize(a.size)})</span> <button type="button" class="btn sm" onclick="openFile('${a.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" class="f_rm" value="${a.id}" style="width:auto"> حذف</label></div>`).join('')}
       <div class="btns"><label class="btn primary" style="cursor:pointer">📷 ${({invoices:'تصوير الفاتورة',quotes:'تصوير العرض',letters:'تصوير الخطاب',jobs:'تصوير أمر الشغل',visits:'تصوير تقرير الزيارة'})[key]||'تصوير بالكاميرا'}<input id="f_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="pickedFiles()"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف / صورة<input id="f_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="pickedFiles()"></label></div><div id="f_picked" class="small muted" style="margin-top:6px"></div>`;
     else if(f.t==='file')input=`${v&&v.id?`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(v.name)}</b> <span class="muted small">(${fsize(v.size)})</span> <button type="button" class="btn sm" onclick="openFile('${v.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" id="f_attach_rm" style="width:auto"> حذف الملف</label></div><div class="small muted">أو اختر ملفاً جديداً لاستبداله:</div>`:''}<input id="${idA}" type="file" accept="application/pdf,image/*">`;
@@ -1775,9 +1776,15 @@ function visitReportHTML(v){
   <div class="rep-foot">صدر بتاريخ ${fmtDT(new Date().toISOString())} — <bdi dir="ltr">${esc(db.settings.companyEn||'Delta Trading Co.')}</bdi></div></div>`;
 }
 /* ===================== 🖋️ هوية عروض الأسعار (Letterhead + ختم + إمضاء) ===================== */
-const QT_DEF={validity:'سارى لمدة شهر.',delivery:'خلال شهر من تاريخ استلام أمر التوريد.',warranty:'حسب ضمان الشركة المصنعة.',payment:'100% عند التوريد والتركيب والتسليم مباشرة — تحويل بنكي أو بشيك مقبول الدفع باسم شركة Delta Trading Co.'};
+const QT_LISTS={
+ validity:['سارى لمدة أسبوع.','سارى لمدة 15 يوم.','سارى لمدة شهر.','سارى لمدة 3 أيام نظراً لتغير أسعار الصرف.','سارى حتى نفاد الكمية المتاحة.'],
+ delivery:['فوري من المخزن.','خلال أسبوع من تاريخ استلام أمر التوريد.','خلال أسبوعين من تاريخ استلام أمر التوريد.','خلال شهر من تاريخ استلام أمر التوريد.','خلال 45 يوم من تاريخ استلام أمر التوريد والدفعة المقدمة.','حسب الجدول الزمني المتفق عليه.'],
+ warranty:['حسب ضمان الشركة المصنعة.','3 شهور.','6 شهور.','سنة من تاريخ التسليم.','سنتين على الكمبروسر وسنة على باقي الأجزاء.','ضمان على المصنعية 3 شهور — قطع الغيار حسب ضمان المصنع.','لا يوجد ضمان على قطع الغيار الاستهلاكية.'],
+ payment:['100% عند التوريد والتركيب والتسليم مباشرة — تحويل بنكي أو بشيك مقبول الدفع باسم شركة Delta Trading Co.','50% مقدم مع أمر التوريد و50% عند التسليم — تحويل بنكي أو شيك باسم شركة Delta Trading Co.','70% مقدم مع أمر التوريد و30% عند التسليم والتشغيل.','100% مقدم مع أمر التوريد.','آجل 30 يوم من تاريخ الفاتورة.','دفعات شهرية حسب الاتفاق.']};
+const qtList=k=>{const l=(db.settings.qtLists||{})[k];return Array.isArray(l)&&l.length?l:QT_LISTS[k]};
+const QT_DEF={validity:QT_LISTS.validity[2],delivery:QT_LISTS.delivery[3],warranty:QT_LISTS.warranty[0],payment:QT_LISTS.payment[0]};
 const QT_LBL={validity:'صلاحية العرض',delivery:'التوريد',warranty:'ضمان',payment:'طريقة السداد'};
-const qtDef=k=>(db.settings.qt||{})[k]??QT_DEF[k];
+const qtDef=k=>qtList(k)[0]||QT_DEF[k];
 const BRAND={};
 async function brandImg(k){const id=(db.settings.brand||{})[k];if(!id)return'';if(BRAND[k]&&BRAND[k].id===id)return BRAND[k].url;
   try{const b=await Files.get(id);if(!b)return'';const url=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});BRAND[k]={id,url};return url}catch(e){console.error(e);return''}}
@@ -1792,7 +1799,7 @@ function brandCard(){const s=db.settings,b=s.brand||{},qt=s.qt||{};
    <div class="f"><label>اسم الموقّع</label><input id="br_signName" value="${esc(s.signName||'')}" placeholder="مثال: م/ الاسم"></div>
    <div class="f"><label>المسمى الوظيفي</label><input id="br_signTitle" value="${esc(s.signTitle||'المدير العام')}"></div>
    <div class="f full"><label>مقدمة العرض</label><textarea id="br_intro" rows="2">${esc(s.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-')}</textarea></div>
-   ${Object.keys(QT_DEF).map(k=>`<div class="f"><label>شروط العرض — ${QT_LBL[k]} (افتراضي)</label><input id="br_qt_${k}" value="${esc(qt[k]??QT_DEF[k])}"></div>`).join('')}</div>
+   ${Object.keys(QT_DEF).map(k=>`<div class="f"><label>شروط العرض — اختيارات ${QT_LBL[k]}</label><textarea id="br_qt_${k}" rows="5" style="font-size:13px">${esc(qtList(k).join('\n'))}</textarea><div class="small muted">كل اختيار في سطر — <b>الأول هو اللي بيتحط تلقائي</b></div></div>`).join('')}</div>
    <div class="btns" style="margin-top:10px"><button class="btn primary" onclick="brandSave()">حفظ</button></div></div>`}
 async function brandUp(k,inp){const f=inp.files[0];inp.value='';if(!f)return;toast('⏳ جاري الرفع…');
   try{const fid=uid(),old=(db.settings.brand||{})[k];await Files.put(fid,f,'brand');db.settings.brand={...(db.settings.brand||{}),[k]:fid};putSettings();if(old)Files.del(old);delete BRAND[k];toast('تم الرفع ✅');render()}
@@ -1813,7 +1820,7 @@ function brandSigSave(){const c=$('#bsigC');if(!c._ink){toast('امضي الأو
   o.toBlob(b=>{document.getElementById('bsig').remove();brandUp('signature',{files:[new File([b],'signature.png',{type:'image/png'})],set value(v){}})},'image/png')}
 function brandDel(k){if(!confirm('حذف الصورة؟'))return;const old=(db.settings.brand||{})[k];if(old)Files.del(old);const b={...(db.settings.brand||{})};delete b[k];db.settings.brand=b;delete BRAND[k];putSettings();render()}
 function brandSave(){const s=db.settings;s.signName=$('#br_signName').value.trim();s.signTitle=$('#br_signTitle').value.trim();s.quoteIntro=$('#br_intro').value.trim();
-  s.qt={};Object.keys(QT_DEF).forEach(k=>s.qt[k]=$('#br_qt_'+k).value.trim());putSettings();toast('تم الحفظ ✅')}
+  s.qtLists={};Object.keys(QT_DEF).forEach(k=>s.qtLists[k]=$('#br_qt_'+k).value.split('\n').map(x=>x.trim()).filter(Boolean));putSettings();toast('تم الحفظ ✅')}
 /* ===================== 💼 مستند عرض السعر ===================== */
 const QUOTE_TERMS='• الأسعار بالجنيه المصري.\n• شروط الدفع: 50% مقدم مع أمر التوريد، والباقي عند التسليم.\n• مدة التوريد والتركيب: يتم الاتفاق عليها عند التعاقد.\n• الضمان: حسب ضمان الشركة المصنعة.\n• العرض ساري حتى التاريخ الموضح أعلاه.';
 const qiRow=(it={})=>it.head?`<tr class="qi-row qi-h" style="background:#eef2f8"><td colspan="4"><input class="qi-d" value="${esc(it.desc||'')}" placeholder="عنوان مجموعة (مثال: غسالة رقم 2 / الدور الأرضي)" style="width:100%;font-weight:700"></td><td><button type="button" class="btn sm danger" onclick="this.closest('tr').remove();qiCalc()">✕</button></td></tr>`:`<tr class="qi-row"><td><textarea class="qi-d" rows="2" placeholder="البيان (الموديل والمواصفات)" oninput="qiCalc()">${esc(it.desc||'')}</textarea></td>
@@ -2051,7 +2058,7 @@ function render(){
   if(MODE==='cloud'){const sb=syncBanner();if(sb)$('#main').insertAdjacentHTML('afterbegin',sb)}
   }finally{db=FULL;FULL=null}
 }
-window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{closeReport();render();window.scrollTo(0,0)});
 applySideW();
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 
