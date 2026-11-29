@@ -75,7 +75,8 @@ service cloud.firestore {
 
     // الملفات المرفوعة: العقود للمدير فقط — صور أوامر الشغل يرفعها ويشوفها الفني أيضاً
     match /files/{id} {
-      allow read: if isManager() || (isTech() && resource.data.kind == 'job');
+      allow read: if isManager() || (isTech() && resource.data.kind == 'job')
+                  || (isTech() && resource.data.kind == 'hr' && resource.data.owner == myTech());
       allow create: if isManager() || (isTech() && request.resource.data.kind == 'job');
       allow update, delete: if isManager();
     }
@@ -96,6 +97,29 @@ service cloud.firestore {
       allow update: if isManager() || (isTech() && (resource.data.techId == myTech() || resource.data.createdBy == email())
                     && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['value', 'createdBy']));
       allow delete: if isManager();
+    }
+
+    // 👤 بيانات شئون العاملين: المدير يكتب — الموظف يقرأ ملفه بس
+    match /hr/{id} {
+      allow read: if isManager() || (isTech() && resource.data.techId == myTech());
+      allow write: if isManager();
+    }
+
+    // 🌴 الإجازات: الموظف يشوف إجازاته ويطلب إجازة (بحالة "مطلوبة") ويلغي طلبه قبل الرد — الموافقة للمدير
+    match /leaves/{id} {
+      allow read: if isManager() || (isTech() && resource.data.techId == myTech());
+      allow create: if isManager() || (isTech() && request.resource.data.techId == myTech() && request.resource.data.status == 'مطلوبة');
+      allow update: if isManager();
+      allow delete: if isManager() || (isTech() && resource.data.techId == myTech() && resource.data.status == 'مطلوبة');
+    }
+
+    // ✅ المهام: المدير كل حاجة — الموظف يشوف ويحدّث مهامه، ويعمل مهام لنفسه بس
+    match /tasks/{id} {
+      allow read: if isManager() || (isTech() && resource.data.assignee == myTech());
+      allow create: if isManager() || (isTech() && request.resource.data.assignee == myTech() && request.resource.data.createdBy == email());
+      allow update: if isManager() || (isTech() && resource.data.assignee == myTech() && request.resource.data.assignee == myTech()
+                    && request.resource.data.createdBy == resource.data.createdBy);
+      allow delete: if isManager() || (isTech() && resource.data.assignee == myTech() && resource.data.createdBy == email());
     }
 
     // سجل الأعمال اليومية: الفني يسجل ويعدّل سجلاته فقط

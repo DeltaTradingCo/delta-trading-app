@@ -67,12 +67,60 @@ function checkContracts() {
   due.forEach(d => props.setProperty(d.key, new Date().toISOString()));
 }
 
-/** تشغيل مرة واحدة: ينشئ التشغيل اليومي الساعة 9 صباحاً */
+/** تشغيل مرة واحدة: ينشئ التشغيل اليومي (العقود 9 ص — المهام 8 ص) */
 function setupDailyTrigger() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('checkContracts').timeBased().everyDays(1).atHour(9).inTimezone('Africa/Cairo').create();
+  ScriptApp.newTrigger('dailyTasks').timeBased().everyDays(1).atHour(8).inTimezone('Africa/Cairo').create();
   checkContracts();
 }
+
+/* ===================== ✅ إيميل المهام اليومي ===================== */
+// كل موظف ليه إيميل: مهامه المتأخرة + المطلوبة النهارده وبكرة + الجديدة اللي لسه ما شافهاش
+// المدير: ملخص المتأخر لكل الموظفين + طلبات الإجازة + مستندات هتنتهي
+function dailyTasks() {
+  const todayStr = Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd');
+  const dow = new Date(todayStr + 'T00:00:00Z').getUTCDay();
+  if (dow === 5) return;                                          // الجمعة إجازة
+  const tomorrow = addDays_(todayStr, dow === 4 ? 2 : 1);          // الخميس → السبت
+  const tasks = readCollection_('tasks').filter(t => t.status !== 'خلصت');
+  const techs = {}; readCollection_('techs').forEach(t => techs[t.id] = t);
+  const name = id => id ? ((techs[id] || {}).name || '—') : 'المدير';
+  const row = t => `<tr><td style="padding:6px 10px;border:1px solid #ddd"><b>${esc_(t.title)}</b>${t.linkLabel ? '<br><span style="color:#777">🔗 ' + esc_(t.linkLabel) + '</span>' : ''}</td>` +
+    `<td style="padding:6px 10px;border:1px solid #ddd">${esc_(name(t.assignee))}</td>` +
+    `<td style="padding:6px 10px;border:1px solid #ddd;${t.due && t.due < todayStr ? 'color:#d64545;font-weight:bold' : ''}">${t.due ? fmt_(t.due) : '—'}</td>` +
+    `<td style="padding:6px 10px;border:1px solid #ddd">${esc_(t.status)}${t.priority === 'high' ? ' 🔴' : ''}</td></tr>`;
+  const tbl = (title, arr) => arr.length ? `<h3 style="color:#161A3C;margin:16px 0 6px">${title} (${arr.length})</h3><table style="border-collapse:collapse;font-size:13px">` +
+    `<tr style="background:#f4f6f9"><th style="padding:6px 10px;border:1px solid #ddd">المهمة</th><th style="padding:6px 10px;border:1px solid #ddd">المسؤول</th><th style="padding:6px 10px;border:1px solid #ddd">الموعد</th><th style="padding:6px 10px;border:1px solid #ddd">الحالة</th></tr>` +
+    arr.map(row).join('') + '</table>' : '';
+  const wrap = (hello, inner) => `<div dir="rtl" style="font-family:Tahoma,Arial;font-size:14px;color:#1d2235"><h2 style="color:#161A3C;border-bottom:3px solid #6BAB20;padding-bottom:6px">✅ ${hello}</h2>${inner}` +
+    `<p><a href="${APP_URL}#/tasks" style="background:#6BAB20;color:#fff;padding:8px 16px;border-radius:6px;text-decoration:none">فتح المهام في البرنامج</a></p><p style="color:#888;font-size:12px">Delta Trading Co. — تنبيه تلقائي</p></div>`;
+  // لكل موظف
+  Object.values(techs).forEach(e => {
+    if (!e.email || e.status === 'غير نشط') return;
+    const mine = tasks.filter(t => t.assignee === e.id);
+    const late = mine.filter(t => t.due && t.due < todayStr), due = mine.filter(t => t.due && t.due >= todayStr && t.due <= tomorrow),
+          fresh = mine.filter(t => !t.seen && late.indexOf(t) < 0 && due.indexOf(t) < 0);
+    if (!late.length && !due.length && !fresh.length) return;
+    MailApp.sendEmail({ to: e.email, name: 'Delta Trading Co.',
+      subject: `✅ مهامك النهارده — ${late.length ? late.length + ' متأخرة · ' : ''}${due.length} مطلوبة${fresh.length ? ' · ' + fresh.length + ' جديدة' : ''}`,
+      htmlBody: wrap('صباح الخير ' + esc_((e.name || '').split(' ')[0]), tbl('⏰ متأخرة', late) + tbl('📅 مطلوبة النهارده / بكرة', due) + tbl('📌 مهام جديدة اتسندتلك', fresh)) });
+  });
+  // ملخص المدير
+  const late = tasks.filter(t => t.due && t.due < todayStr), mineMgr = tasks.filter(t => !t.assignee && t.due && t.due <= tomorrow && t.due >= todayStr);
+  const leaves = readCollection_('leaves').filter(l => l.status === 'مطلوبة');
+  const in30 = addDays_(todayStr, 30), docs = [];
+  readCollection_('hr').forEach(h => { (h.docs || []).forEach(d => { if (d.expiry && d.expiry <= in30) docs.push({ n: name(h.id), d }) });
+    if (h.contractEnd && h.contractEnd <= in30) docs.push({ n: name(h.id), d: { type: 'نهاية عقد العمل', expiry: h.contractEnd } }) });
+  if (!late.length && !mineMgr.length && !leaves.length && !docs.length) return;
+  const lv = leaves.length ? `<h3 style="color:#161A3C;margin:16px 0 6px">🌴 طلبات إجازة مستنية موافقتك (${leaves.length})</h3><ul>${leaves.map(l => `<li>${esc_(name(l.techId))} — ${esc_(l.type)}: ${fmt_(l.from)} → ${fmt_(l.to || l.from)}</li>`).join('')}</ul>` : '';
+  const dc = docs.length ? `<h3 style="color:#161A3C;margin:16px 0 6px">📁 مستندات موظفين هتنتهي خلال 30 يوم (${docs.length})</h3><ul>${docs.map(x => `<li>${esc_(x.n)} — ${esc_(DOCS_AR[x.d.type] || x.d.type)}: ${fmt_(x.d.expiry)}${x.d.expiry < todayStr ? ' <b style="color:#d64545">(منتهي)</b>' : ''}</li>`).join('')}</ul>` : '';
+  MailApp.sendEmail({ to: NOTIFY_TO, name: 'Delta Trading Co.',
+    subject: `✅ متابعة الموظفين — ${late.length} مهمة متأخرة${leaves.length ? ' · ' + leaves.length + ' طلب إجازة' : ''}${docs.length ? ' · ' + docs.length + ' مستند هينتهي' : ''}`,
+    htmlBody: wrap('ملخص المهام والموظفين — ' + fmt_(todayStr), tbl('⏰ مهام متأخرة', late) + tbl('📅 مهامك أنت النهارده / بكرة', mineMgr) + lv + dc) });
+}
+const DOCS_AR = { id_front: 'البطاقة — وش', id_back: 'البطاقة — ضهر', photo: 'صورة شخصية', criminal: 'فيش وتشبيه', military: 'موقف التجنيد', qualification: 'المؤهل',
+  birth: 'شهادة الميلاد', contract: 'عقد العمل', insurance: 'استمارة التأمينات', health: 'الشهادة الصحية', license: 'رخصة القيادة', other: 'مستند' };
 
 /* ---------- helpers ---------- */
 function noticeDays_(k) { const v = Number(k.noticeValue) || 0; return k.noticeUnit === 'يوم' ? v : Math.round(v * 30); }
@@ -96,7 +144,8 @@ function fields_(f) {
   Object.keys(f).forEach(k => {
     const v = f[k];
     o[k] = 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue) : 'doubleValue' in v ? v.doubleValue :
-           'booleanValue' in v ? v.booleanValue : 'nullValue' in v ? null : 'mapValue' in v ? fields_(v.mapValue.fields || {}) : '';
+           'booleanValue' in v ? v.booleanValue : 'nullValue' in v ? null : 'mapValue' in v ? fields_(v.mapValue.fields || {}) :
+           'arrayValue' in v ? (v.arrayValue.values || []).map(x => fields_({ x: x }).x) : '';
   });
   return o;
 }
