@@ -518,7 +518,6 @@ const ENT={
   {k:'items',l:'🧾 بنود العرض (اختياري — لو كتبتها الإجمالي بيتحسب لوحده)',t:'qitems',full:1},
   {k:'amount',l:'💰 إجمالي العرض (ج.م)',t:'number',req:1},
   {k:'vat',l:'الضريبة',t:'select',opts:['غير شامل ضريبة القيمة المضافة','شامل ضريبة القيمة المضافة']},
-  {k:'validUntil',l:'صالح حتى',t:'date'},
   {k:'followDate',l:'📅 تاريخ المتابعة',t:'date'},
   {k:'qstatus',l:'الحالة',t:'select',opts:['مرسل — في انتظار الرد','قيد التفاوض','مقبول ✅','مرفوض','منتهي الصلاحية']},
   {k:'method',l:'طريقة الإرسال',t:'select',opts:['إيميل','واتساب','تسليم باليد','مندوب / شركة شحن','أخرى']},
@@ -699,7 +698,7 @@ function submitForm(){
   if(key==='jobs'&&!id&&ui.pendingQuote){const pq=ui.pendingQuote;ui.pendingQuote=null;setTimeout(()=>{const q=byId('quotes',pq),j=db.jobs[db.jobs.length-1];if(q&&j){q.jobId=j.id;put('quotes',q);render()}},50)}
   if(key==='letters'&&!data.letterNo)data.letterNo=nextLetterNo();
   if(key==='quotes'&&!id)ui.showQuoteAfter=1;
-  if(key==='quotes'){if(!data.refNo)data.refNo=nextQuoteNo();if((db.quotes||[]).some(x=>x.id!==id&&String(x.refNo).trim()===String(data.refNo).trim())){toast('رقم المرجع مسجل من قبل');return}
+  if(key==='quotes'){data.validUntil=validFromText(data.tValidity,data.date);if(!data.refNo)data.refNo=nextQuoteNo();if((db.quotes||[]).some(x=>x.id!==id&&String(x.refNo).trim()===String(data.refNo).trim())){toast('رقم المرجع مسجل من قبل');return}
     if(data.qstatus==='مقبول ✅'&&!(byId('quotes',id)||{}).acceptedAt)data.acceptedAt=today()}
   if(key==='invoices'){
     if(db.invoices.some(x=>x.id!==id&&String(x.invNo).trim()===String(data.invNo).trim())){toast('رقم الفاتورة مسجل من قبل');return}
@@ -1784,6 +1783,10 @@ const QT_LISTS={
 const qtList=k=>{const l=(db.settings.qtLists||{})[k];return Array.isArray(l)&&l.length?l:QT_LISTS[k]};
 const QT_DEF={validity:QT_LISTS.validity[2],delivery:QT_LISTS.delivery[3],warranty:QT_LISTS.warranty[0],payment:QT_LISTS.payment[0]};
 const QT_LBL={validity:'صلاحية العرض',delivery:'التوريد',warranty:'ضمان',payment:'طريقة السداد'};
+// تاريخ انتهاء العرض من نص "صلاحية العرض" (أسبوع / 15 يوم / شهر / 3 أيام…)
+function validFromText(t,d){t=String(t||'');if(!t||/نفاد/.test(t))return'';const ar=x=>x.replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));t=ar(t);
+  const n=Number((t.match(/\d+/)||[])[0])||(/أسبوعين|اسبوعين/.test(t)?2:/شهرين/.test(t)?2:1);
+  const days=/شهر|شهور/.test(t)?n*30:/أسبوع|اسبوع/.test(t)?(/أسبوعين|اسبوعين/.test(t)?14:n*7):/يوم|أيام|ايام/.test(t)?n:0;return days?addDays(d||today(),days):''}
 const qtDef=k=>qtList(k)[0]||QT_DEF[k];
 const BRAND={};
 async function brandImg(k){const id=(db.settings.brand||{})[k];if(!id)return'';if(BRAND[k]&&BRAND[k].id===id)return BRAND[k].url;
