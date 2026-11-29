@@ -1795,12 +1795,21 @@ function brandCard(){const s=db.settings,b=s.brand||{},qt=s.qt||{};
   const slot=(k,l,hint)=>`<div class="f"><label>${l}</label><div class="small muted" style="margin-bottom:4px">${hint}</div>
    <div id="bp_${k}" style="height:90px;border:1px dashed #cfd5e2;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fafbfc;margin-bottom:6px" class="small muted">${b[k]?'⏳':'— مفيش —'}</div>
    <div class="btns"><label class="btn sm primary" style="cursor:pointer">📤 رفع صورة<input type="file" accept="image/*" style="display:none" onchange="brandUp('${k}',this)"></label>${b[k]?`<button class="btn sm danger" onclick="brandDel('${k}')">حذف</button>`:''}</div></div>`;
+  setTimeout(brandPrev,50);
   setTimeout(()=>['letterhead','stamp','signature'].forEach(async k=>{const u=await brandImg(k),el=$('#bp_'+k);if(el&&u)el.innerHTML=`<img src="${u}" style="max-height:84px;max-width:100%">`}),0);
   return`<div class="card"><h2>🖋️ شكل عرض السعر (Letterhead والختم والإمضاء)</h2>
    <p class="small" style="margin-top:0">الصور دي بتتحفظ للمدير بس، وبتظهر في كل عرض سعر بيطلع من البرنامج (طباعة / PDF / واتساب).</p>
    <div class="fgrid">${slot('letterhead','🗒️ ورقة الـ Letterhead (صفحة A4 كاملة)','صورة الورقة الفاضية باللوجو فوق والعنوان تحت')}${slot('stamp','🔵 الختم','صورة الختم — يفضّل PNG بخلفية شفافة')}${slot('signature','✍️ الإمضاء (اختياري)','صورة إمضائك على ورقة بيضا')}
-   <div class="f"><label>اسم الموقّع</label><input id="br_signName" value="${esc(s.signName||'')}" placeholder="مثال: م/ الاسم"></div>
-   <div class="f"><label>المسمى الوظيفي</label><input id="br_signTitle" value="${esc(s.signTitle||'المدير العام')}"></div>
+   <div class="f full"><label>📐 أحجام الإمضاء والختم</label>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
+     <div style="min-width:240px;flex:1">
+      <div class="small">✍️ عرض الإمضاء: <b id="szv_sig">${signSz().sig}</b> px</div><input id="br_sigW" type="range" min="60" max="260" step="5" value="${signSz().sig}" oninput="brandPrev()" style="width:100%">
+      <div class="small" style="margin-top:8px">🔵 عرض الختم: <b id="szv_stamp">${signSz().stamp}</b> px</div><input id="br_stampW" type="range" min="80" max="280" step="5" value="${signSz().stamp}" oninput="brandPrev()" style="width:100%">
+      <div class="small" style="margin-top:8px">↕️ المسافة بين الإمضاء والختم: <b id="szv_gap">${signSz().gap}</b> px <span class="muted">(بالسالب = الختم يركب على الإمضاء)</span></div><input id="br_gap" type="range" min="-60" max="30" step="2" value="${signSz().gap}" oninput="brandPrev()" style="width:100%">
+     </div>
+     <div id="br_prev" style="border:1px dashed #cfd5e2;border-radius:8px;padding:10px;background:#fff;min-width:260px"></div></div></div>
+   <div class="f"><label>اسم الموقّع (اختياري)</label><input id="br_signName" value="${esc(s.signName||'')}" placeholder="مثال: م/ الاسم" oninput="brandPrev()"></div>
+   <div class="f"><label>المسمى الوظيفي</label><input id="br_signTitle" value="${esc(s.signTitle??'المدير العام')}" oninput="brandPrev()"></div>
    <div class="f full"><label>مقدمة العرض</label><textarea id="br_intro" rows="2">${esc(s.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-')}</textarea></div>
    ${Object.keys(QT_DEF).map(k=>`<div class="f"><label>شروط العرض — اختيارات ${QT_LBL[k]}</label><textarea id="br_qt_${k}" rows="5" style="font-size:13px">${esc(qtList(k).join('\n'))}</textarea><div class="small muted">كل اختيار في سطر — <b>الأول هو اللي بيتحط تلقائي</b></div></div>`).join('')}</div>
    <div class="btns" style="margin-top:10px"><button class="btn primary" onclick="brandSave()">حفظ</button></div></div>`}
@@ -1822,7 +1831,12 @@ function brandSigSave(){const c=$('#bsigC');if(!c._ink){toast('امضي الأو
   const p=12,o=document.createElement('canvas');o.width=x1-x0+2*p;o.height=y1-y0+2*p;o.getContext('2d').drawImage(c,x0-p,y0-p,o.width,o.height,0,0,o.width,o.height);
   o.toBlob(b=>{document.getElementById('bsig').remove();brandUp('signature',{files:[new File([b],'signature.png',{type:'image/png'})],set value(v){}})},'image/png')}
 function brandDel(k){if(!confirm('حذف الصورة؟'))return;const old=(db.settings.brand||{})[k];if(old)Files.del(old);const b={...(db.settings.brand||{})};delete b[k];db.settings.brand=b;delete BRAND[k];putSettings();render()}
-function brandSave(){const s=db.settings;s.signName=$('#br_signName').value.trim();s.signTitle=$('#br_signTitle').value.trim();s.quoteIntro=$('#br_intro').value.trim();
+async function brandPrev(){const el=$('#br_prev');if(!el)return;const z={sig:+$('#br_sigW').value,stamp:+$('#br_stampW').value,gap:+$('#br_gap').value};
+  ['sig','stamp','gap'].forEach(k=>{const v=$('#szv_'+k);if(v)v.textContent=z[k]});
+  const B={signature:await brandImg('signature'),stamp:await brandImg('stamp')},S=db.settings,n0=S.signName,t0=S.signTitle;
+  if($('#br_signName')){S.signName=$('#br_signName').value.trim();S.signTitle=$('#br_signTitle').value.trim()}
+  el.innerHTML=`<div class="small muted" style="margin-bottom:6px">معاينة (بنفس مقاس العرض)</div><div dir="rtl" style="font-family:'Times New Roman',Tahoma,serif;font-size:14px">${signBlock(B,z).replace('margin-right:auto','margin:auto')}</div>`;S.signName=n0;S.signTitle=t0}
+function brandSave(){const s=db.settings;s.sigW=+$('#br_sigW').value;s.stampW=+$('#br_stampW').value;s.signGap=+$('#br_gap').value;s.signName=$('#br_signName').value.trim();s.signTitle=$('#br_signTitle').value.trim();s.quoteIntro=$('#br_intro').value.trim();
   s.qtLists={};Object.keys(QT_DEF).forEach(k=>s.qtLists[k]=$('#br_qt_'+k).value.split('\n').map(x=>x.trim()).filter(Boolean));putSettings();toast('تم الحفظ ✅')}
 /* ===================== 💼 مستند عرض السعر ===================== */
 const QUOTE_TERMS='• الأسعار بالجنيه المصري.\n• شروط الدفع: 50% مقدم مع أمر التوريد، والباقي عند التسليم.\n• مدة التوريد والتركيب: يتم الاتفاق عليها عند التعاقد.\n• الضمان: حسب ضمان الشركة المصنعة.\n• العرض ساري حتى التاريخ الموضح أعلاه.';
@@ -1837,6 +1851,12 @@ function qiRead(){return[...document.querySelectorAll('#qi_rows .qi-row')].map(r
 const qiTotal=items=>items.filter(x=>!x.head).reduce((a,x)=>a+(Number(x.qty)||0)*(Number(x.price)||0),0);
 function qiCalc(){const rows=[...document.querySelectorAll('#qi_rows .qi-row:not(.qi-h)')];rows.forEach(r=>{const t=(Number(r.querySelector('.qi-q').value)||0)*(Number(r.querySelector('.qi-p').value)||0);r.querySelector('.qi-t').textContent=t?money(t):'—'});
   const it=qiRead(),sum=qiTotal(it);if($('#qi_sum'))$('#qi_sum').innerHTML=`<b>${sum?money(sum):'—'}</b>`;if(it.length&&$('#f_amount')){$('#f_amount').value=Math.round(sum*100)/100;$('#f_amount').readOnly=true}else if($('#f_amount'))$('#f_amount').readOnly=false}
+const signSz=()=>({sig:Number(db.settings.sigW)||150,stamp:Number(db.settings.stampW)||170,gap:db.settings.signGap??-4});
+function signBlock(B,z){z=z||signSz();const S=db.settings;
+  return`<div class="signblk" style="width:${Math.max(z.sig,z.stamp)+40}px;text-align:center;font-weight:700;margin-right:auto">
+   ${S.signName?`<div>${esc(S.signName)}</div>`:''}${S.signTitle?`<div>${esc(S.signTitle)}</div>`:''}
+   ${B.signature?`<img src="${B.signature}" style="width:${z.sig}px;display:block;margin:6px auto 0">`:''}
+   ${B.stamp?`<img src="${B.stamp}" style="width:${z.stamp}px;display:block;margin:${z.gap}px auto 0;opacity:.92">`:''}</div>`}
 const bidi=t=>esc(t).replace(/([A-Za-z][A-Za-z0-9 .&\-\/]*[A-Za-z0-9.])/g,'<bdi dir="ltr">$1</bdi>');
 function quoteDocHTML(q,B={}){const c=cl(q.clientId)||{},items=q.items||[],S=db.settings,incl=String(q.vat||'').startsWith('شامل');
   const td='padding:5px 7px;border:1px solid #333;vertical-align:middle;font-size:13px',th=td+';background:#d9d9d9;font-weight:700;text-align:center';
@@ -1854,13 +1874,11 @@ function quoteDocHTML(q,B={}){const c=cl(q.clientId)||{},items=q.items||[],S=db.
     ${items.length?items.map(x=>x.head?`<tr><td colspan="5" style="${td};background:#dce6f1;text-align:center;font-weight:700">${esc(x.desc)}</td></tr>`:`<tr><td style="${td};text-align:center">${++n}</td><td style="${td}">${String(x.desc||'').split('\n').map((l,i)=>`<div dir="auto" style="${i?'font-size:11.5px;color:#333':''}">${esc(l)}</div>`).join('')}</td><td style="${td};text-align:center">${x.qty}</td><td style="${td};text-align:center">${Number(x.price).toLocaleString('en-US')}</td><td style="${td};text-align:center">${((Number(x.qty)||0)*(Number(x.price)||0)).toLocaleString('en-US')}</td></tr>`).join('')
       :`<tr><td style="${td};text-align:center">1</td><td style="${td};white-space:pre-wrap">${esc(q.subject||'')}</td><td style="${td};text-align:center">1</td><td style="${td};text-align:center">${Number(q.amount||0).toLocaleString('en-US')}</td><td style="${td};text-align:center">${Number(q.amount||0).toLocaleString('en-US')}</td></tr>`}
     <tr><td colspan="4" style="${td};font-weight:700">الإجمالي ${incl?'شامل':'غير شامل'} الضريبة</td><td style="${td};text-align:center;font-weight:700">${Number(q.amount||0).toLocaleString('en-US')}</td></tr></tbody></table>
-   ${terms.length?`<table style="width:100%;border-collapse:collapse;margin-bottom:14px"><tr><th colspan="2" style="padding:5px;border:1px solid #000;background:#000;color:#fff;font-size:14px">شــــــــروط العــــــــرض</th></tr>
+   ${terms.length?`<table style="width:100%;border-collapse:collapse;margin-bottom:14px"><tr><th colspan="2" style="padding:5px;border:1px solid #000;background:#000;color:#fff;font-size:14px;text-align:center">شــــــــروط العــــــــرض</th></tr>
      ${terms.map(([k,v])=>`<tr><td style="${td};width:150px;font-weight:700">▪ &nbsp;${QT_LBL[k]}</td><td style="${td}">${bidi(v)}</td></tr>`).join('')}</table>`:''}
    ${q.terms?`<div style="white-space:pre-wrap;margin-bottom:12px;font-size:13px">${esc(q.terms)}</div>`:''}
    <div style="text-align:center;font-weight:700;margin:6px 0 14px">"و تفضلوا بقبول فائق الاحترام"</div>
-   <div style="width:270px;text-align:center;font-weight:700;position:relative;margin-right:auto">${B.signature?`<img src="${B.signature}" style="max-height:60px;max-width:200px;display:block;margin:0 auto -6px">`:''}
-    ${S.signName?`<div>${esc(S.signName)}</div>`:''}${S.signTitle?`<div>${esc(S.signTitle)}</div>`:''}
-    ${B.stamp?`<img src="${B.stamp}" style="width:210px;display:block;margin:4px auto 0;opacity:.92">`:''}</div>
+   ${signBlock(B)}
   </div>`}
 async function showQuote(id){const q=byId('quotes',id);if(!q)return;closeReport();
   const B={letterhead:await brandImg('letterhead'),stamp:await brandImg('stamp'),signature:await brandImg('signature')};
