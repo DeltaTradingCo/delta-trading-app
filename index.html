@@ -433,7 +433,7 @@ const ENT={
   {k:'phone',l:'الموبايل / واتساب',t:'tel'},
   {k:'email',l:'حساب Gmail للدخول على البرنامج (اختياري)',t:'email',ph:'name@gmail.com'},
   {k:'division',l:'القسم',t:'select',opts:[['','الاتنين (HVAC + Laundry)'],['hvac','❄️ HVAC'],['laundry','🧺 Laundry']]},
-  {k:'specialty',l:'الوظيفة',t:'select',opts:['فني تكييف','مساعد فني تكييف','فني مغاسل','مساعد فني مغاسل','مهندس','مشرف','مدير مشروع','مبيعات','محاسب','سكرتارية / إداري','مشتريات / مخازن','سائق','عامل','أخرى']},
+  {k:'specialty',l:'الوظيفة',t:'select',opts:['مدير','مدير مساعد','إداري','فني تكييف','فني مغاسل']},
   {k:'status',l:'الحالة',t:'select',opts:['متاح','غير نشط']},
   {k:'notes',l:'ملاحظات',t:'textarea',full:1}],
   defaults:()=>({status:'متاح',specialty:ui0.div==='laundry'?'فني مغاسل':'فني تكييف',division:ui0.div||''})},
@@ -560,7 +560,7 @@ function optsHtml(f,val,clientId){
   else if(f.t==='tech'){o=db.techs.filter(t=>(t.status!=='غير نشط'&&isFieldTech(t))||t.id===val).map(t=>[t.id,t.name]);if(!isTech())o.push([EXT,'➕ أخرى — فني من خارج الشركة'])}
   else if(f.t==='contract')o=db.contracts.filter(c=>!clientId||c.clientId===clientId).sort((a,b)=>(a.no||'').localeCompare(b.no||'',undefined,{numeric:true})).map(c=>{const k=cl(c.clientId)||{};return[c.id,`${k.ref||''} — ${k.name||''} | عقد ${(c.no||'').split('/').pop()}: ${c.title}`]});
   else if(f.t==='job')o=db.jobs.filter(j=>(!clientId||j.clientId===clientId)&&(!['مكتمل','ملغي'].includes(j.status)||j.id===val)).map(j=>{const k=cl(j.clientId)||{};return[j.id,`${k.ref||''} — ${k.name||''} | عمل ${(j.no||'').split('/').pop()}: ${j.title}`]});
-  else o=f.opts.map(x=>Array.isArray(x)?x:[x,x]);
+  else{o=f.opts.map(x=>Array.isArray(x)?x:[x,x]);if(val&&!o.some(x=>String(x[0])===String(val)))o.push([val,val])}
   const empty=['client','tech','contract','job'].includes(f.t)?`<option value="">— اختر —</option>`:'';
   return empty+o.map(([v,l])=>`<option value="${esc(v)}" ${String(v)===String(val??'')?'selected':''}>${esc(l)}</option>`).join('');
 }
@@ -701,7 +701,7 @@ function submitForm(){
   }
   if(key==='contracts'&&data.end<data.start){toast('تاريخ النهاية قبل تاريخ البداية');return}
   if(key==='techs'&&data.email&&db.techs.some(t=>t.id!==id&&t.email===data.email)){toast('هذا البريد مسجل لفني آخر');return}
-  if(key==='techs'&&data.email&&OWNER_EMAILS.includes(data.email)){toast('هذا بريد المدير، استخدم Gmail خاص بالفني');return}
+  if(key==='techs'&&data.email&&isMgrEmail(data.email)&&!/مدير/.test(data.specialty||'')){toast('ده إيميل مدير — اختار الوظيفة "مدير" أو "مدير مساعد"');return}
   if(key==='jobs'&&'progress' in data&&data.progress!==''){data.progress=Math.max(0,Math.min(100,data.progress))}
   if(key==='jobs'&&data.status==='مكتمل')data.progress=100;
   if(key==='visits'&&$('#f_periodFrom')&&$('#f_periodFrom').tagName==='SELECT'){
@@ -751,8 +751,8 @@ function submitForm(){
   if(key==='visits'&&(newSig||newTSig))setTimeout(()=>showVisitReport(obj.id),350);
   if(key==='invoices'){oblRm.forEach(fid=>Files.del(fid));for(const k in oblNew)uploadOblig(obj,k,oblNew[k])}
   if(key==='techs'&&MODE==='cloud'){
-    if(oldEmail&&oldEmail!==obj.email)Cloud.delUser(oldEmail);
-    if(obj.email)Cloud.setUser(obj.email,{email:obj.email,role:'tech',techId:obj.id,name:obj.name});
+    if(oldEmail&&oldEmail!==obj.email&&!isMgrEmail(oldEmail))Cloud.delUser(oldEmail);
+    if(obj.email&&!isMgrEmail(obj.email))Cloud.setUser(obj.email,{email:obj.email,role:'tech',techId:obj.id,name:obj.name});
   }
   closeModal();toast(key==='clients'&&isNew?`تم حفظ العميل برقم ${obj.ref}`:'تم الحفظ');
   if(key==='contracts'&&isNew&&confirm('هل تريد إنشاء جدول زيارات الصيانة لهذا العقد تلقائياً؟'))genVisits(obj.id,true);
@@ -781,7 +781,7 @@ function del(key,id){
   if(key==='letters'||key==='quotes')(o.attachments||[]).forEach(a=>Files.del(a.id));
   if(key==='invoices'){(o.attachments||[]).forEach(a=>Files.del(a.id));oblOn(o).forEach(k=>(o.oblig[k].files||[]).forEach(a=>Files.del(a.id)))}
   db[key]=db[key].filter(x=>x.id!==id);
-  if(key==='techs'){['visits','jobs','logs'].forEach(k=>db[k].forEach(x=>{if(x.techId===id){x.techId='';put(k,x)}}));if(MODE==='cloud'&&o.email)Cloud.delUser(o.email)}
+  if(key==='techs'){['visits','jobs','logs'].forEach(k=>db[k].forEach(x=>{if(x.techId===id){x.techId='';put(k,x)}}));if(MODE==='cloud'&&o.email&&!isMgrEmail(o.email))Cloud.delUser(o.email)}
   drop(key,id);toast('تم الحذف');render();
 }
 /* ===== contract periods (each visit covers one period) ===== */
@@ -1448,7 +1448,8 @@ const FD=()=>fullDb();
 const EMP_TITLES=['فني تكييف','مساعد فني تكييف','فني مغاسل','مساعد فني مغاسل','مهندس','مشرف','مدير مشروع','مبيعات','محاسب','سكرتارية / إداري','مشتريات / مخازن','سائق','عامل','أخرى'];
 const isFieldTech=t=>!t||!t.specialty||/فني/.test(t.specialty);
 const empName=id=>{const t=FD().techs.find(x=>x.id===id);return t?t.name:''};
-const myEmpId=()=>isTech()?ME.techId:'';
+const isMgrEmail=e=>{e=String(e||'').toLowerCase();return OWNER_EMAILS.includes(e)||(fullDb().users||[]).some(u=>u.email===e&&u.role==='manager')||(MODE!=='cloud'&&ME&&ME.email===e)};
+const myEmpId=()=>isTech()?ME.techId:((FD().techs.find(t=>t.email&&ME&&t.email.toLowerCase()===String(ME.email).toLowerCase())||{}).id||'');
 const HR_DOCS=[['id_front','🪪 البطاقة — وش'],['id_back','🪪 البطاقة — ضهر'],['photo','🖼️ صورة شخصية'],['criminal','📄 فيش وتشبيه'],['military','🎖️ موقف التجنيد'],['qualification','🎓 المؤهل الدراسي'],['birth','📄 شهادة الميلاد'],['contract','📝 عقد العمل'],['insurance','🏛️ استمارة التأمينات (1 / 6)'],['health','🩺 الكشف الطبي / الشهادة الصحية'],['license','🚗 رخصة القيادة'],['other','📎 مستند آخر']];
 const docLabel=k=>(HR_DOCS.find(d=>d[0]===k)||[k,k])[1];
 const LEAVE_TYPES=['سنوية','عارضة','مرضية','بدون مرتب','مأمورية / شغل برة','أخرى'];
@@ -1561,7 +1562,7 @@ function linkOpts(){const F=FD(),o=[];
 function linkHtml(x){if(!x.link)return'';const [ty,id]=x.link.split(':'),lb=esc(x.linkLabel||'');
   const href=ty==='client'?`#/client/${id}`:ty==='job'||ty==='contract'?(()=>{const o=FD()[ty+'s'].find(z=>z.id===id);return o&&o.clientId?`#/client/${o.clientId}`:'#/jobs'})():ty==='lead'?'#/sales':'';
   return`<a href="${href}" class="small" onclick="event.stopPropagation()">🔗 ${lb}</a>`}
-function taskForm(id,pre={}){const x=id?taskList().find(t=>t.id===id):null,mgr=!isTech(),d=x||{status:'جديدة',priority:'normal',due:'',assignee:mgr?'':ME.techId,...pre};
+function taskForm(id,pre={}){const x=id?taskList().find(t=>t.id===id):null,mgr=!isTech(),d=x||{status:'جديدة',priority:'normal',due:'',assignee:mgr?myEmpId():ME.techId,...pre};
   if(isTech()&&!x)d.assignee=ME.techId;
   const canEditCore=!x||mgr||x.createdBy===ME.email;
   const emps=FD().techs.filter(t=>t.status!=='غير نشط'||t.id===d.assignee);
@@ -1569,7 +1570,7 @@ function taskForm(id,pre={}){const x=id?taskList().find(t=>t.id===id):null,mgr=!
   $('#mForm').innerHTML=`<div class="fgrid">
    <div class="f full"><label>المهمة *</label><input id="tk_title" value="${esc(d.title||'')}" ${canEditCore?'':'readonly'} placeholder="مثال: زيارة معاينة لعميل… / تجهيز عرض سعر…"></div>
    <div class="f full"><label>التفاصيل</label><textarea id="tk_desc" rows="3" ${canEditCore?'':'readonly'}>${esc(d.desc||'')}</textarea></div>
-   <div class="f"><label>المسؤول</label><select id="tk_who" ${mgr?'':'disabled'}>${mgr?`<option value="">👔 أنا (المدير)</option>`:''}${emps.map(t=>`<option value="${t.id}" ${d.assignee===t.id?'selected':''}>${esc(t.name)}${t.specialty?' — '+esc(t.specialty):''}</option>`).join('')}</select></div>
+   <div class="f"><label>المسؤول</label><select id="tk_who" ${mgr?'':'disabled'}>${mgr&&!myEmpId()?`<option value="">👔 أنا (المدير)</option>`:mgr?`<option value="">👔 المدير (بدون تحديد)</option>`:''}${emps.map(t=>`<option value="${t.id}" ${d.assignee===t.id?'selected':''}>${esc(t.name)}${t.specialty?' — '+esc(t.specialty):''}</option>`).join('')}</select></div>
    <div class="f"><label>الموعد النهائي</label><input id="tk_due" type="date" value="${d.due||''}"></div>
    <div class="f"><label>الأولوية</label><select id="tk_pri">${T_PRI.map(([k,l])=>`<option value="${k}" ${d.priority===k?'selected':''}>${l}</option>`).join('')}</select></div>
    <div class="f"><label>الحالة</label><select id="tk_st">${T_STATUS.map(s=>`<option ${d.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
@@ -1606,7 +1607,7 @@ function taskCard(x){const cl=x.checklist||[],dn=cl.filter(c=>c.done).length,lat
 function taskMiniList(arr){if(!arr.length)return'<div class="muted small">مفيش مهام 👍</div>';return arr.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')).slice(0,12).map(x=>`<div class="list-item" style="cursor:pointer" onclick="taskForm('${x.id}')"><div><div class="t">${esc(x.title)}</div><div class="small muted">${esc(whoLbl(x))}${x.due?' · '+fmt(x.due):''} ${x.link?'· '+esc(x.linkLabel||''):''}</div></div><div class="btns">${taskLate(x)?'<span class="badge b-red">متأخرة</span>':''}${badge(x.status)}</div></div>`).join('')}
 function tasksFiltered(){const f=ui.tf||(ui.tf={}),q=(f.q||'').toLowerCase();let L=taskList();
   if(isTech())L=L.filter(x=>x.assignee===ME.techId);
-  if(f.who==='me')L=L.filter(x=>!x.assignee);else if(f.who)L=L.filter(x=>x.assignee===f.who);
+  if(f.who==='me'){const me=myEmpId();L=L.filter(x=>!x.assignee||(me&&x.assignee===me))}else if(f.who)L=L.filter(x=>x.assignee===f.who);
   if(f.link)L=L.filter(x=>x.link===f.link||(f.link.startsWith('client:')&&linkClient(x)===f.link.slice(7)));
   if(f.pri)L=L.filter(x=>x.priority===f.pri);if(f.late)L=L.filter(taskLate);
   if(q)L=L.filter(x=>[x.title,x.desc,x.linkLabel,whoLbl(x)].join(' ').toLowerCase().includes(q));
@@ -1847,7 +1848,7 @@ function saveSettings(){['company','companyEn','email','phone','prefix','startSe
   if(db.settings.prefix===db.settings.prefixL)return toast('لازم بادئة كل قسم تكون مختلفة');putSettings();toast('تم حفظ الإعدادات');render()}
 function saveManagers(){
   const list=[...new Set($('#s_managers').value.split(/[\s,;]+/).map(s=>s.trim().toLowerCase()).filter(s=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)&&!OWNER_EMAILS.includes(s)))];
-  const techMails=db.techs.map(t=>t.email).filter(Boolean);const clash=list.find(e=>techMails.includes(e));
+  const techMails=db.techs.filter(t=>!/مدير/.test(t.specialty||'')).map(t=>t.email).filter(Boolean);const clash=list.find(e=>techMails.includes(e));
   if(clash){toast(`${clash} مسجل كفني`);return}
   const cur=(db.users||[]).filter(u=>u.role==='manager').map(u=>u.email);
   cur.filter(e=>!list.includes(e)).forEach(e=>Cloud.delUser(e));
@@ -1880,7 +1881,7 @@ async function mergeImport(d,b){
   if(fresh&&d.settings)db.settings={...b.settings,...d.settings};
   for(const fl of d.files||[])await Files.put(fl.id,b64ToBlob(fl.data,fl.type),fl.kind||'contract',fl.owner||'');
   if(MODE==='cloud'){await Cloud.bulk(['clients','techs','contracts','visits','jobs','logs','invoices','jobPrices','letters','quotes','leads','tasks','leaves','hr'].flatMap(k=>(d[k]||[]).map(o=>[k,byId(k,o.id)])));
-    d.techs.filter(t=>t.email).forEach(t=>Cloud.setUser(t.email,{email:t.email,role:'tech',techId:t.id,name:t.name}));if(fresh)putSettings()}
+    d.techs.filter(t=>t.email&&!isMgrEmail(t.email)).forEach(t=>Cloud.setUser(t.email,{email:t.email,role:'tech',techId:t.id,name:t.name}));if(fresh)putSettings()}
   else save();
   toast('تم الاستيراد بنجاح ✅');render();
 }
