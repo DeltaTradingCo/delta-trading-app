@@ -2063,6 +2063,8 @@ function loadScript(u){return new Promise((res,rej)=>{if(document.querySelector(
 async function reportPdf(mode){
   const rv=$('#repView'),qid=rv?.dataset.qid,q=qid?byId('quotes',qid):null,id=rv?.dataset.vid,v=q?null:byId('visits',id),c=cl((q||v)?.clientId)||{};if(!v&&!q)return;
   toast('جاري تجهيز ملف PDF...');
+  const mob=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);let win=null;
+  if(mode==='wa'&&!mob){win=window.open('','_blank');try{win.document.write('<meta charset="utf8"><body style="font:20px sans-serif;text-align:center;padding-top:20vh;direction:rtl">⏳ جاري فتح محادثة واتساب…</body>')}catch(e){}}
   try{
     await loadScript('libs/html2canvas.min.js');
     await loadScript('libs/jspdf.umd.min.js');
@@ -2082,11 +2084,13 @@ async function reportPdf(mode){
     else{const ph=(H-2*m)*cnv.width/iw;for(let y=0,pg=0;y<cnv.height;y+=ph,pg++){const part=document.createElement('canvas');part.width=cnv.width;part.height=Math.min(ph,cnv.height-y);part.getContext('2d').drawImage(cnv,0,y,cnv.width,part.height,0,0,cnv.width,part.height);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*iw/cnv.width)}}}
     const name=q?`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.pdf`:`تقرير زيارة ${v.no.replace(/\//g,'-')}.pdf`,blob=pdf.output('blob'),file=new File([blob],name,{type:'application/pdf'});
     const msg=q?`السلام عليكم ${q.contactName||c.contact||''}\nمرفق عرض السعر رقم ${q.refNo||''} بتاريخ ${fmt(q.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`:`السلام عليكم ${c.contact||''}\nمرفق تقرير زيارة الصيانة رقم ${v.no} بتاريخ ${fmt(v.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`;
-    if(mode==='wa'&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name,text:msg});return}catch(e){if(e.name==='AbortError')return}}
+    if(mode==='wa'&&mob&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name,text:msg});return}catch(e){if(e.name==='AbortError')return}}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
-    if(mode==='wa'){toast('تم تنزيل ملف PDF — أرفقه في محادثة الواتساب');const n=waNum(c.phone);setTimeout(()=>window.open(n?`https://wa.me/${n}?text=${encodeURIComponent(msg)}`:`https://wa.me/?text=${encodeURIComponent(msg)}`,'_blank'),600)}
+    if(mode==='wa'){const n=waNum(c.phone),t=encodeURIComponent(msg),u=mob?(n?`https://wa.me/${n}?text=${t}`:`https://wa.me/?text=${t}`):`https://web.whatsapp.com/send?${n?'phone='+n+'&':''}text=${t}`;
+      toast(n?'📎 الملف اتنزل — اسحبه من التنزيلات جوه المحادثة':'⚠️ العميل مالوش موبايل — اختار المحادثة، والملف اتنزل');
+      if(win&&!win.closed)win.location.href=u;else window.open(u,'_blank')}
     else toast('تم حفظ ملف PDF ✅');
-  }catch(e){console.error(e);toast('تعذّر إنشاء PDF — هيفتح الطباعة، اختار "Save as PDF"');printReport()}
+  }catch(e){console.error(e);if(win&&!win.closed)win.close();toast('تعذّر إنشاء PDF — هيفتح الطباعة، اختار "Save as PDF"');printReport()}
 }
 function printVisit(id){showVisitReport(id)}
 function printVisitOld(id){
