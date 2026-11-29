@@ -1869,6 +1869,9 @@ function brandCard(){const s=db.settings,b=s.brand||{},qt=s.qt||{};
    <div class="f"><label>اسم الموقّع (اختياري)</label><input id="br_signName" value="${esc(s.signName||'')}" placeholder="مثال: م/ الاسم" oninput="brandPrev()"></div>
    <div class="f"><label>المسمى الوظيفي</label><input id="br_signTitle" value="${esc(s.signTitle??'المدير العام')}" oninput="brandPrev()"></div>
    <div class="f full"><label>مقدمة العرض</label><textarea id="br_intro" rows="2">${esc(s.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-')}</textarea></div>
+   <div class="f full" style="border-top:1px solid #e5e5e5;padding-top:10px;margin-top:4px"><label>🟢 رسالة الواتساب — عرض السعر</label><textarea id="br_waQ" rows="4" style="font-size:13px">${esc(s.waQuote||WA_DEF.q)}</textarea></div>
+   <div class="f full"><label>🟢 رسالة الواتساب — تقرير الزيارة</label><textarea id="br_waV" rows="4" style="font-size:13px">${esc(s.waVisit||WA_DEF.v)}</textarea></div>
+   <div class="f full"><label>🟢 السطر اللي قبل لينك الملف</label><input id="br_waL" value="${esc(s.waLinkLbl??WA_DEF.l)}"><div class="small muted">الكلمات اللي بين { } بتتغير لوحدها: <b>{المسؤول}</b> اسم المسؤول عند العميل — <b>{العميل}</b> اسم العميل — <b>{رقم}</b> رقم العرض/الزيارة — <b>{التاريخ}</b> — <b>{الموضوع}</b> موضوع العرض — <b>{الإجمالي}</b> قيمة العرض — <b>{الشركة}</b> Delta Trading Co.</div></div>
    ${Object.keys(QT_DEF).map(k=>`<div class="f"><label>شروط العرض — اختيارات ${QT_LBL[k]}</label><textarea id="br_qt_${k}" rows="5" style="font-size:13px">${esc(qtList(k).join('\n'))}</textarea><div class="small muted">كل اختيار في سطر — <b>الأول هو اللي بيتحط تلقائي</b></div></div>`).join('')}</div>
    <div class="btns" style="margin-top:10px"><button class="btn primary" onclick="brandSave()">حفظ</button></div></div>`}
 async function brandUp(k,inp){const f=inp.files[0];inp.value='';if(!f)return;toast('⏳ جاري الرفع…');
@@ -1894,7 +1897,7 @@ async function brandPrev(){const el=$('#br_prev');if(!el)return;const z={sig:+$(
   const B={signature:await brandImg('signature'),stamp:await brandImg('stamp')},S=db.settings,n0=S.signName,t0=S.signTitle;
   if($('#br_signName')){S.signName=$('#br_signName').value.trim();S.signTitle=$('#br_signTitle').value.trim()}
   el.innerHTML=`<div class="small muted" style="margin-bottom:6px">معاينة (بنفس مقاس العرض)</div><div dir="rtl" style="font-family:'Times New Roman',Tahoma,serif;font-size:14px">${signBlock(B,z).replace('margin-right:auto','margin:auto')}</div>`;S.signName=n0;S.signTitle=t0}
-function brandSave(){const s=db.settings;s.sigW=+$('#br_sigW').value;s.stampW=+$('#br_stampW').value;s.signGap=+$('#br_gap').value;s.signName=$('#br_signName').value.trim();s.signTitle=$('#br_signTitle').value.trim();s.quoteIntro=$('#br_intro').value.trim();
+function brandSave(){const s=db.settings;s.sigW=+$('#br_sigW').value;s.stampW=+$('#br_stampW').value;s.signGap=+$('#br_gap').value;s.signName=$('#br_signName').value.trim();s.signTitle=$('#br_signTitle').value.trim();s.quoteIntro=$('#br_intro').value.trim();s.waQuote=$('#br_waQ').value.trim();s.waVisit=$('#br_waV').value.trim();s.waLinkLbl=$('#br_waL').value.trim();
   s.qtLists={};Object.keys(QT_DEF).forEach(k=>s.qtLists[k]=$('#br_qt_'+k).value.split('\n').map(x=>x.trim()).filter(Boolean));putSettings();toast('تم الحفظ ✅')}
 /* ===================== 💼 مستند عرض السعر ===================== */
 const QUOTE_TERMS='• الأسعار بالجنيه المصري.\n• شروط الدفع: 50% مقدم مع أمر التوريد، والباقي عند التسليم.\n• مدة التوريد والتركيب: يتم الاتفاق عليها عند التعاقد.\n• الضمان: حسب ضمان الشركة المصنعة.\n• العرض ساري حتى التاريخ الموضح أعلاه.';
@@ -2060,6 +2063,8 @@ function printReport(){const d=$('#repDoc');if(!d)return;$('#printArea').innerHT
   if(qp){st=document.createElement('style');st.textContent='@page{size:A4;margin:0}';document.head.appendChild(st)}
   document.body.classList.add('print-single');window.print();setTimeout(()=>{document.body.classList.remove('print-single');if(st)st.remove()},600)}
 function loadScript(u){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${u}"]`))return res();const sc=document.createElement('script');sc.src=u;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+const WA_DEF={q:'السلام عليكم {المسؤول}\nمرفق عرض السعر رقم {رقم} بتاريخ {التاريخ} — {العميل}\n{الشركة}',v:'السلام عليكم {المسؤول}\nمرفق تقرير زيارة الصيانة رقم {رقم} بتاريخ {التاريخ} — {العميل}\n{الشركة}',l:'📄 لتحميل الملف:'};
+function waFill(t,m){return String(t).replace(/\{([^}]+)\}/g,(x,k)=>k in m?m[k]:x).replace(/[ \t]+—[ \t]*$/gm,'').replace(/[ \t]{2,}/g,' ').trim()}
 function waUrl(n,text,mob){const t=encodeURIComponent(text);return mob?(n?`https://wa.me/${n}?text=${t}`:`https://wa.me/?text=${t}`):`whatsapp://send?${n?'phone='+n+'&':''}text=${t}`}
 const SHARE_BASE=location.origin+location.pathname.replace(/[^\/]*$/,'')+'share.html#';
 function waPrompt(o){$('#waBox')?.remove();const d=document.createElement('div');d.id='waBox';
@@ -2079,14 +2084,15 @@ function waPrompt(o){$('#waBox')?.remove();const d=document.createElement('div')
   (async()=>{try{if(MODE!=='cloud')throw new Error('اللينك بيشتغل في النسخة الأونلاين بس');
       const sid=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');await Cloud.putShare(sid,await blobToB64(o.blob),o.name);
       const link=SHARE_BASE+sid;if(!document.body.contains(L))return;
-      L.href=waUrl(o.waN,o.msg+'\n\n📄 لتحميل الملف:\n'+link,o.mob);L.style.pointerEvents='';L.style.opacity='';
+      L.href=waUrl(o.waN,o.msg+'\n\n'+(db.settings.waLinkLbl??WA_DEF.l)+'\n'+link,o.mob);L.style.pointerEvents='';L.style.opacity='';
       L.innerHTML=`🔗 ابعت لينك الملف على شات ${esc(o.who)||'العميل'}<div style="font-size:11.5px;font-weight:400;opacity:.85">بيفتح المحادثة على طول والرسالة فيها لينك الـ PDF</div>`;L.onclick=()=>setTimeout(()=>d.remove(),400)}
     catch(e){console.error(e);if(document.body.contains(L)){L.textContent='❌ تعذّر تجهيز اللينك: '+(/permission/i.test(e.message)?'محتاج تنشر قواعد Firebase الجديدة':e.message)}}})()}
 async function reportPdf(mode){
   const rv=$('#repView'),qid=rv?.dataset.qid,q=qid?byId('quotes',qid):null,id=rv?.dataset.vid,v=q?null:byId('visits',id),c=cl((q||v)?.clientId)||{};if(!v&&!q)return;
   toast('جاري تجهيز ملف PDF...');
   const mob=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const msg=q?`السلام عليكم ${q.contactName||c.contact||''}\nمرفق عرض السعر رقم ${q.refNo||''} بتاريخ ${fmt(q.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`:`السلام عليكم ${c.contact||''}\nمرفق تقرير زيارة الصيانة رقم ${v.no} بتاريخ ${fmt(v.date)}${c.name?' — '+c.name:''}\n${db.settings.companyEn||'Delta Trading Co.'}`;
+  const S0=db.settings,msg=waFill(q?(S0.waQuote||WA_DEF.q):(S0.waVisit||WA_DEF.v),{'المسؤول':q?(q.contactName||c.contact||''):(c.contact||''),'العميل':c.name||'','رقم':q?(q.refNo||''):(v.no||''),
+    'التاريخ':fmt((q||v).date),'الموضوع':q?qSubject(q):'','الإجمالي':q&&q.amount?Number(q.amount).toLocaleString('en-US')+' ج.م':'','الشركة':S0.companyEn||'Delta Trading Co.'});
   const waN=waNum(c.phone);
   try{
     await loadScript('libs/html2canvas.min.js');
