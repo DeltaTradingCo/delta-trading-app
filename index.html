@@ -573,6 +573,8 @@ function openForm(key,id,defaults={}){
   if(isTech()&&(id?!TECH_EDIT[key]:!TECH_ADD.includes(key)))return toast('ليس لديك صلاحية');
   if(['contracts','visits','jobs'].includes(key)&&!db.clients.length){toast('أضف عميلاً أولاً');return openForm('clients')}
   const obj={...(cur||E.defaults()),...defaults};
+  if(key==='quotes'){if(!(obj.items&&obj.items.length)){const it=itemsFromText(obj.subject);if(it.length){obj.items=it;obj.subject=qSubject(obj)}}
+    [['tValidity','validity'],['tDelivery','delivery'],['tWarranty','warranty'],['tPayment','payment']].forEach(([f,k])=>{if(!obj[f])obj[f]=qtDef(k)})}
   if(key==='jobs'&&cur&&!isTech())obj.value=jobValue(cur);
   formCtx={key,id};
   $('#mTitle').textContent=(id?'تعديل ':'إضافة ')+E.one;
@@ -608,7 +610,7 @@ function openForm(key,id,defaults={}){
         <div class="btns"><label class="btn primary" style="cursor:pointer">📷 تصوير الإيصال<input id="ob_${k}_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="oblPicked('${k}')"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف<input id="ob_${k}_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="oblPicked('${k}')"></label></div><div id="ob_${k}_picked" class="small muted" style="margin-top:4px"></div></div>
       </div></div></div>`}).join('');
     else if(f.t==='qitems')input=qiEditor(v||[]);
-    else if(f.t==='qterm'){const L=qtList(f.list),cust=v&&!L.includes(v);input=`<select onchange="const i=this.nextElementSibling;if(this.value==='__c'){i.style.display='';i.value='';i.focus()}else{i.style.display='none';i.value=this.value}">${L.map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(o)}</option>`).join('')}<option value="" ${v===''?'selected':''}>— بدون (ما يظهرش في العرض) —</option><option value="__c" ${cust?'selected':''}>✏️ أخرى — اكتب بنفسك…</option></select><input id="${idA}" value="${esc(v||'')}" style="margin-top:6px;${cust?'':'display:none'}" placeholder="اكتب الشرط">`}
+    else if(f.t==='qterm'){const L=qtList(f.list),cust=v&&!L.includes(v);input=`<select onchange="const i=this.nextElementSibling;if(this.value==='__c'){i.style.display='';i.value='';i.focus()}else{i.style.display='none';i.value=this.value}">${L.map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(o)}</option>`).join('')}<option value="__c" ${cust?'selected':''}>✏️ أخرى — اكتب بنفسك…</option></select><input id="${idA}" value="${esc(v||'')}" style="margin-top:6px;${cust?'':'display:none'}" placeholder="اكتب الشرط">`}
     else if(f.t==='files')input=`${(v||[]).map(a=>`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(a.name)}</b> <span class="muted small">(${fsize(a.size)})</span> <button type="button" class="btn sm" onclick="openFile('${a.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" class="f_rm" value="${a.id}" style="width:auto"> حذف</label></div>`).join('')}
       <div class="btns"><label class="btn primary" style="cursor:pointer">📷 ${({invoices:'تصوير الفاتورة',quotes:'تصوير العرض',letters:'تصوير الخطاب',jobs:'تصوير أمر الشغل',visits:'تصوير تقرير الزيارة'})[key]||'تصوير بالكاميرا'}<input id="f_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="pickedFiles()"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف / صورة<input id="f_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="pickedFiles()"></label></div><div id="f_picked" class="small muted" style="margin-top:6px"></div>`;
     else if(f.t==='file')input=`${v&&v.id?`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(v.name)}</b> <span class="muted small">(${fsize(v.size)})</span> <button type="button" class="btn sm" onclick="openFile('${v.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" id="f_attach_rm" style="width:auto"> حذف الملف</label></div><div class="small muted">أو اختر ملفاً جديداً لاستبداله:</div>`:''}<input id="${idA}" type="file" accept="application/pdf,image/*">`;
@@ -1858,17 +1860,24 @@ function signBlock(B,z){z=z||signSz();const S=db.settings;
    ${B.signature?`<img src="${B.signature}" style="width:${z.sig}px;display:block;margin:6px auto 0">`:''}
    ${B.stamp?`<img src="${B.stamp}" style="width:${z.stamp}px;display:block;margin:${z.gap}px auto 0;opacity:.92">`:''}</div>`}
 const bidi=t=>esc(t).replace(/([A-Za-z][A-Za-z0-9 .&\-\/]*[A-Za-z0-9.])/g,'<bdi dir="ltr">$1</bdi>');
-function quoteDocHTML(q,B={}){const c=cl(q.clientId)||{},items=q.items||[],S=db.settings,incl=String(q.vat||'').startsWith('شامل');
+// عروض قديمة اتعملت من الكتالوج قبل البنود: نفك النص لبنود بسعرها
+function itemsFromText(t){const out=[];let cur=null;String(t||'').split('\n').forEach(l=>{const m=l.match(/^\s*\d+\)\s*([\d.]+)\s*×\s*(.+)$/);
+  if(m){cur={desc:m[2].replace(/\s+—\s+كود\s+/,'\nكود ').trim(),qty:Number(m[1])||1,price:0};out.push(cur);return}
+  const p=l.match(/سعر الوحدة:\s*([\d,.]+)/);if(cur&&p){cur.price=Number(p[1].replace(/,/g,''))||0;return}
+  if(cur&&l.trim())cur.desc+='\n'+l.trim()});return out}
+const qItems=q=>(q.items&&q.items.length)?q.items:itemsFromText(q.subject);
+const qSubject=q=>String(q.subject||'').split('\n')[0].replace(/[:：]\s*$/,'');
+function quoteDocHTML(q,B={}){const c=cl(q.clientId)||{},items=qItems(q),S=db.settings,incl=String(q.vat||'').startsWith('شامل');
   const td='padding:5px 7px;border:1px solid #333;vertical-align:middle;font-size:13px',th=td+';background:#d9d9d9;font-weight:700;text-align:center';
   let n=0;const lh=B.letterhead;
-  const terms=[['validity',q.tValidity],['delivery',q.tDelivery],['warranty',q.tWarranty],['payment',q.tPayment]].filter(x=>x[1]);
+  const terms=[['validity',q.tValidity],['delivery',q.tDelivery],['warranty',q.tWarranty],['payment',q.tPayment]].map(([k,v])=>[k,v||qtDef(k)]);
   return`<div id="repDoc" dir="rtl" style="position:relative;width:794px;min-height:1123px;box-sizing:border-box;margin:auto;background:#fff ${lh?`url(${lh})`:''} top center/794px 1123px repeat-y;padding:${lh?'112px 48px 150px':'30px 40px'};font-family:'Times New Roman',Tahoma,serif;color:#000;font-size:14px;line-height:1.55">
    ${lh?'':`<div class="rep-head"><img src="${LOGO}"><div style="text-align:left;font-size:12px"><bdi dir="ltr">${esc(S.companyEn||'Delta Trading Co.')}</bdi><br><bdi dir="ltr">${esc(S.email||'')}</bdi></div></div>`}
    <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:18px"><span>التاريخ: <bdi dir="ltr">${String(q.date||'').replace(/-/g,'/')}</bdi></span><span dir="ltr">Ref: ${esc(q.refNo||'')}</span></div>
    <div style="font-weight:700;margin-bottom:4px">الســــــــــــادة/ ${esc(c.name||'')}</div>
    ${q.contactName||c.contact?`<div style="font-weight:700;margin-bottom:4px">عنــــــــــاية/ ${esc(q.contactName||c.contact)}</div>`:''}
    <div style="font-weight:700;margin-bottom:10px">تحية طيبة وبعد،</div>
-   <div style="text-align:center;font-weight:700;margin-bottom:8px"><span style="text-decoration:underline">الموضــــــوع: ${esc(String(q.subject||'').split('\n')[0])}</span></div>
+   <div style="text-align:center;font-weight:700;margin-bottom:8px"><span style="text-decoration:underline">الموضــــــوع: ${bidi(qSubject(q))}</span></div>
    <div style="font-weight:700;margin-bottom:10px">${bidi(S.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-')}</div>
    <table style="width:100%;border-collapse:collapse;margin-bottom:22px"><thead><tr><th style="${th};width:28px">م</th><th style="${th}">البيان</th><th style="${th};width:50px">العدد</th><th style="${th};width:95px">سعر القطعة</th><th style="${th};width:120px">إجمالي السعر (ج.م)</th></tr></thead><tbody>
     ${items.length?items.map(x=>x.head?`<tr><td colspan="5" style="${td};background:#dce6f1;text-align:center;font-weight:700">${esc(x.desc)}</td></tr>`:`<tr><td style="${td};text-align:center">${++n}</td><td style="${td}">${String(x.desc||'').split('\n').map((l,i)=>`<div dir="auto" style="${i?'font-size:11.5px;color:#333':''}">${esc(l)}</div>`).join('')}</td><td style="${td};text-align:center">${x.qty}</td><td style="${td};text-align:center">${Number(x.price).toLocaleString('en-US')}</td><td style="${td};text-align:center">${((Number(x.qty)||0)*(Number(x.price)||0)).toLocaleString('en-US')}</td></tr>`).join('')
