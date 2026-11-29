@@ -701,7 +701,7 @@ function submitForm(){
   }
   if(key==='contracts'&&data.end<data.start){toast('تاريخ النهاية قبل تاريخ البداية');return}
   if(key==='techs'&&data.email&&db.techs.some(t=>t.id!==id&&t.email===data.email)){toast('هذا البريد مسجل لفني آخر');return}
-  if(key==='techs'&&data.email&&isMgrEmail(data.email)&&!/مدير/.test(data.specialty||'')){toast('ده إيميل مدير — اختار الوظيفة "مدير" أو "مدير مساعد"');return}
+  if(key==='techs'&&data.email&&OWNER_EMAILS.includes(String(data.email).toLowerCase())&&!/مدير/.test(data.specialty||'')){toast('ده إيميل المدير الرئيسي — اختار الوظيفة "مدير"');return}
   if(key==='jobs'&&'progress' in data&&data.progress!==''){data.progress=Math.max(0,Math.min(100,data.progress))}
   if(key==='jobs'&&data.status==='مكتمل')data.progress=100;
   if(key==='visits'&&$('#f_periodFrom')&&$('#f_periodFrom').tagName==='SELECT'){
@@ -751,8 +751,10 @@ function submitForm(){
   if(key==='visits'&&(newSig||newTSig))setTimeout(()=>showVisitReport(obj.id),350);
   if(key==='invoices'){oblRm.forEach(fid=>Files.del(fid));for(const k in oblNew)uploadOblig(obj,k,oblNew[k])}
   if(key==='techs'&&MODE==='cloud'){
-    if(oldEmail&&oldEmail!==obj.email&&!isMgrEmail(oldEmail))Cloud.delUser(oldEmail);
-    if(obj.email&&!isMgrEmail(obj.email))Cloud.setUser(obj.email,{email:obj.email,role:'tech',techId:obj.id,name:obj.name});
+    const own=e=>OWNER_EMAILS.includes(String(e||'').toLowerCase());
+    if(oldEmail&&oldEmail!==obj.email&&!own(oldEmail))Cloud.delUser(oldEmail);
+    // الصلاحية من الوظيفة: مدير / مدير مساعد = كل الصلاحيات — إداري وفنيين = صلاحيات الموظف
+    if(obj.email&&!own(obj.email))Cloud.setUser(obj.email,{email:obj.email,role:/مدير/.test(obj.specialty||'')?'manager':'tech',techId:obj.id,name:obj.name});
   }
   closeModal();toast(key==='clients'&&isNew?`تم حفظ العميل برقم ${obj.ref}`:'تم الحفظ');
   if(key==='contracts'&&isNew&&confirm('هل تريد إنشاء جدول زيارات الصيانة لهذا العقد تلقائياً؟'))genVisits(obj.id,true);
@@ -781,7 +783,7 @@ function del(key,id){
   if(key==='letters'||key==='quotes')(o.attachments||[]).forEach(a=>Files.del(a.id));
   if(key==='invoices'){(o.attachments||[]).forEach(a=>Files.del(a.id));oblOn(o).forEach(k=>(o.oblig[k].files||[]).forEach(a=>Files.del(a.id)))}
   db[key]=db[key].filter(x=>x.id!==id);
-  if(key==='techs'){['visits','jobs','logs'].forEach(k=>db[k].forEach(x=>{if(x.techId===id){x.techId='';put(k,x)}}));if(MODE==='cloud'&&o.email&&!isMgrEmail(o.email))Cloud.delUser(o.email)}
+  if(key==='techs'){['visits','jobs','logs'].forEach(k=>db[k].forEach(x=>{if(x.techId===id){x.techId='';put(k,x)}}));if(MODE==='cloud'&&o.email&&!OWNER_EMAILS.includes(String(o.email).toLowerCase()))Cloud.delUser(o.email)}
   drop(key,id);toast('تم الحذف');render();
 }
 /* ===== contract periods (each visit covers one period) ===== */
@@ -1817,7 +1819,7 @@ function viewSettings(){
   const mgrs=(db.users||[]).filter(u=>u.role==='manager').map(u=>u.email);
   $('#main').innerHTML=`<div class="page-head"><h1>الإعدادات والنسخ الاحتياطي</h1></div>
   ${MODE==='local'?`<div class="alert"><span>💻 البرنامج يعمل الآن في <b>الوضع المحلي</b>: البيانات على هذا الجهاز فقط ولا يوجد تسجيل دخول. لتفعيل الدخول بحساب Gmail للمدير والفنيين ومشاركة البيانات بين الأجهزة، اتبع خطوات ربط Firebase في ملف README.</span></div>`
-   :`<div class="card"><h2>👤 حسابات الدخول</h2><p class="small" style="margin-top:0">المدير الرئيسي: <span dir="ltr"><b>${OWNER_EMAILS.map(esc).join(', ')}</b></span> (صلاحيات كاملة).<br>الفنيين: يدخلون بحساب Gmail المسجل في <a href="#/techs">صفحة الفنيين</a> ويشوفوا مهامهم فقط.</p>
+   :`<div class="card"><h2>👤 حسابات الدخول</h2><p class="small" style="margin-top:0">المدير الرئيسي: <span dir="ltr"><b>${OWNER_EMAILS.map(esc).join(', ')}</b></span> (صلاحيات كاملة).<br>الموظفين: يدخلون بحساب Gmail المسجل في <a href="#/techs">صفحة الموظفين</a> — اللي وظيفته <b>مدير</b> أو <b>مدير مساعد</b> ليه كل الصلاحيات، والإداري والفنيين يشوفوا شغلهم ومهامهم بس.</p>
    <div class="f"><label>مديرين إضافيين (Gmail — كل بريد في سطر)</label><textarea id="s_managers" dir="ltr" placeholder="manager@gmail.com">${esc(mgrs.join('\n'))}</textarea></div>
    <div style="margin-top:10px"><button class="btn primary" onclick="saveManagers()">💾 حفظ المديرين</button></div></div>`}
   <div class="grid g2">
@@ -1850,7 +1852,8 @@ function saveManagers(){
   const list=[...new Set($('#s_managers').value.split(/[\s,;]+/).map(s=>s.trim().toLowerCase()).filter(s=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)&&!OWNER_EMAILS.includes(s)))];
   const techMails=db.techs.filter(t=>!/مدير/.test(t.specialty||'')).map(t=>t.email).filter(Boolean);const clash=list.find(e=>techMails.includes(e));
   if(clash){toast(`${clash} مسجل كفني`);return}
-  const cur=(db.users||[]).filter(u=>u.role==='manager').map(u=>u.email);
+  const empMgr=db.techs.filter(t=>t.email&&/مدير/.test(t.specialty||'')).map(t=>t.email.toLowerCase());
+  const cur=(db.users||[]).filter(u=>u.role==='manager'&&!empMgr.includes(u.email)).map(u=>u.email);
   cur.filter(e=>!list.includes(e)).forEach(e=>Cloud.delUser(e));
   list.filter(e=>!cur.includes(e)).forEach(e=>Cloud.setUser(e,{email:e,role:'manager'}));
   toast('تم حفظ المديرين');
@@ -1881,7 +1884,7 @@ async function mergeImport(d,b){
   if(fresh&&d.settings)db.settings={...b.settings,...d.settings};
   for(const fl of d.files||[])await Files.put(fl.id,b64ToBlob(fl.data,fl.type),fl.kind||'contract',fl.owner||'');
   if(MODE==='cloud'){await Cloud.bulk(['clients','techs','contracts','visits','jobs','logs','invoices','jobPrices','letters','quotes','leads','tasks','leaves','hr'].flatMap(k=>(d[k]||[]).map(o=>[k,byId(k,o.id)])));
-    d.techs.filter(t=>t.email&&!isMgrEmail(t.email)).forEach(t=>Cloud.setUser(t.email,{email:t.email,role:'tech',techId:t.id,name:t.name}));if(fresh)putSettings()}
+    d.techs.filter(t=>t.email&&!isMgrEmail(t.email)&&!/مدير/.test(t.specialty||'')).forEach(t=>Cloud.setUser(t.email,{email:t.email,role:'tech',techId:t.id,name:t.name}));if(fresh)putSettings()}
   else save();
   toast('تم الاستيراد بنجاح ✅');render();
 }
