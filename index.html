@@ -1213,13 +1213,66 @@ function catUpload(inp){const f=inp.files[0];inp.value='';if(!f)return;const r=n
     CATS.list=null;ui.catId=c.id;ui.cf={};toast('تم رفع الكتالوج ✅');loadCats(true)}
   else{CATS.list=(CATS.list||[]).filter(x=>x.meta.id!==c.id).concat([{meta,cat:c,imgs:d.images||{}}]);ui.catId=c.id;ui.cf={};CATS.idx=null;render()}};r.readAsText(f)}
 async function catDelete(id){if(!confirm('حذف الكتالوج ده من البرنامج؟'))return;if(MODE==='cloud')await Cloud.delCat(id);CATS.list=(CATS.list||[]).filter(c=>c.meta.id!==id);ui.catId='';render()}
+/* ===================== 📝 ملخص مواصفات الصنف (للعرض) ===================== */
+const numAr=v=>String(v).replace(/(\d)\s*x\s*(\d)/gi,'$1 × $2').replace(/(\d)\.(\d{3})(?!\d)/g,'$1$2').replace(/(\d),(\d)/g,'$1.$2');
+const dimAr=v=>numAr(v).replace(/\s*x\s*/gi,' × ')+' مم';
+const HEAT_SUM={Electric:'كهرباء',Gas:'غاز',Steam:'بخار','Hot water':'مياه ساخنة','Heat pump':'Heat pump (مضخة حرارية)'};
+function eqTitle(s,f,it){const m=it.model||'',fam=f.name||'',sec=s.name||'';
+  if(/Water recovery/i.test(fam))return'نظام استرجاع المياه';
+  if(/Sanitary barrier/i.test(fam))return'غسالة بحاجز صحي (Sanitary barrier)';
+  if(/Washer and dryer stack/i.test(fam))return'غسالة ومجفف فوق بعض (Stack)';
+  if(/^SR-2|Stack dryer/i.test(m+' '+fam))return'مجفف ملابس مزدوج (Stack)';
+  if(/heat pump/i.test(fam))return'مجفف ملابس Heat pump';
+  if(/dryer|Drying/i.test(fam+' '+sec)||/^S[RCD]/.test(m))return sec==='Self-Service'?'مجفف ملابس خدمة ذاتية':'مجفف ملابس صناعي';
+  if(/ironer/i.test(fam))return'مكواة أسطوانية (كالندر)';
+  if(/Stacker/i.test(fam))return'ماكينة رص وطي';
+  if(/Ozone/i.test(fam))return'كابينة أوزون للتعقيم';
+  if(sec==='Finishing')return'معدة كي وتشطيب — '+fam;
+  if(/^L|spin|washer/i.test(m+' '+fam)){const sp=/High spin/i.test(fam)?' (عصر عالي)':/Normal spin/i.test(fam)?' (عصر عادي)':'';return(sec==='Self-Service'?'غسالة ملابس خدمة ذاتية':'غسالة ملابس صناعية')+sp}
+  return fam}
+const FEAT_RX=[[/FagorKonnect/i,'اتصال إنترنت FagorKonnect (IoT) لمتابعة الماكينة عن بعد'],[/TOUCH PLUS|touch screen/i,'شاشة تاتش TOUCH PLUS ببرامج جاهزة وبرامج غير محدودة'],
+  [/AISI.?304/i,'حلة وجسم داخلي ستانلس ستيل AISI-304'],[/dosing/i,'إشارات لمضخات الصابون الأوتوماتيك'],[/weighing/i,'نظام وزن ذكي لتوفير المياه والصابون'],
+  [/Variable.frequency/i,'موتور بإنفرتر للتحكم في السرعة والاتزان'],[/humidity|moisture/i,'حساس رطوبة يوقف التجفيف أوتوماتيك'],[/Mixed Flow|axial/i,'تدفق هواء Mixed Flow لتجفيف أسرع'],
+  [/revers/i,'حلة بتلف في الاتجاهين'],[/anti.?crease|cool.?down|cooling/i,'دورة تبريد ضد الكرمشة في آخر الدورة'],[/water recovery/i,'متوافقة مع خزانات استرجاع المياه']];
+function fagorSummary(s,f,it){const L=[],sp=it.specs||[],g=rx=>{const x=sp.find(([a])=>rx.test(a));return x?x[1]:''};
+  L.push(`${eqTitle(s,f,it)} ${/Fagor/i.test(f.name)?'':'Fagor Professional'} — موديل ${it.model}`.replace(/\s+—/,' —'));
+  if(it.code)L.push(`• كود المنتج: ${it.code}`);
+  let nom=g(/CAPACITY.*\((1:10|1:20)\)|CAPACITY KG\. \(1:20\)/),mx=g(/CAPACITY.*\((1:9|1:18)\)/);
+  const two=String(mx||nom).match(/2 x [\d.,]+/g);if(two&&two.length===2){mx=two[0];nom=two[1]}else if(two&&nom===mx){nom=two[0];mx=''}
+  if(nom===mx)mx='';if(!nom&&!mx&&it.cap)nom=String(it.cap);
+  nom=String(nom).replace(/2 x /,'2 × ');mx=String(mx).replace(/2 x /,'2 × ');
+  if(nom||mx)L.push(`• السعة: ${numAr(nom||mx)} كجم${nom&&mx?` (${numAr(mx)} كجم بنسبة تحميل ${/1:9/.test(sp.map(x=>x[0]).join())?'1:9':'1:18'})`:''}`);
+  const prod=g(/PRODUC.*KG\/H/);if(prod)L.push(`• الإنتاجية: ${numAr(prod)} كجم/ساعة`);
+  const rØ=g(/ROLLER.*Ø/),rL=g(/ROLLER.*(LENG|LONG)/);if(rØ||rL)L.push(`• الأسطوانة: ${rØ?'قطر '+numAr(rØ)+' مم':''}${rØ&&rL?' × ':''}${rL?'طول '+numAr(rL)+' مم':''}`);
+  const spd=g(/SPEED M\/MIN/);if(spd)L.push(`• السرعة: ${numAr(spd)} متر/دقيقة`);
+  const pw=g(/^POWER KW HEAT|HEATING POWER KW|^POWER KW HEATING TOTAL/);
+  if(it.heat||pw)L.push(`• التسخين: ${HEAT_SUM[it.heat]||it.heat||'—'}${pw?` — القدرة ${numAr(pw)} ك.وات`:''}`);
+  const rpm=g(/SPIN R\.P\.M/),gf=g(/SPIN G/);if(rpm)L.push(`• سرعة العصر: ${numAr(rpm)} لفة/دقيقة${gf?` (G Force ${gf})`:''}`);
+  const door=g(/DOOR Ø/),dim=g(/DIMENSIONS/);if(door||dim)L.push(`• ${door?'قطر الباب: '+numAr(door)+' مم':''}${door&&dim?' — ':''}${dim?'الأبعاد: '+dimAr(dim):''}`);
+  const vol=g(/VOLUME LITRES/),load=g(/LOAD CAPACITY KG/);if(vol)L.push(`• السعة: ${numAr(vol)} لتر`);if(load)L.push(`• الحمولة: ${numAr(load)} كجم`);
+  const steam=g(/STEAM.*KG\/H/);if(steam)L.push(`• استهلاك البخار: ${numAr(steam)} كجم/ساعة`);
+  const ft=(f.feats||[]).join(' ');let n=0;FEAT_RX.forEach(([rx,t])=>{if(n<5&&rx.test(ft)){L.push('• '+t);n++}});
+  if(/anchor/i.test(ft)&&/^L|SLN/.test(it.model||''))L.push('• ملحوظة: قاعدة التثبيت في الأرض تُطلب منفصلة');
+  return L.join('\n')}
+const HP_MAP={9:'1',12:'1.5',18:'2.25',24:'3'};
+function hvacSummary(s,f,t,it){const fam=f.name||'',type=/High Wall/i.test(fam)?'تكييف حائطي سبليت':/Ducted|Concealed/i.test(fam)?'تكييف مخفي (Ducted)':/Cassette/i.test(fam)?'تكييف كاسيت':/Floor/i.test(fam)?'تكييف فري ستاندينج (أرضي)':/Ceiling/i.test(fam)?'تكييف سقفي':'تكييف';
+  const name=(t.name||'').replace(/\s*\(.*\)\s*$/,''),refr=((t.name||'').match(/\((R[^)]*)\)/)||[])[1]||'',L=[];
+  L.push(`${type} ${s.name} ${name} — موديل ${it.model}`);
+  if(it.cap)L.push(`• القدرة: ${(it.cap*1000).toLocaleString('en-US')} BTU${HP_MAP[it.cap]?` (${HP_MAP[it.cap]} حصان)`:''}`);
+  L.push('• '+(it.heat==='Heat pump'?'بارد / ساخن':'بارد فقط'));
+  if(/Inverter/i.test(fam))L.push('• تكنولوجيا Inverter لتوفير استهلاك الكهرباء');
+  if(refr)L.push(`• فريون ${refr}${/R-?32/i.test(refr)?' صديق للبيئة':''}`);
+  L.push(it.cap>=48?'• السعر شامل حامل الوحدة الخارجية — بدون مواسير الفريون':'• السعر شامل حامل الوحدة الخارجية ومواسير الفريون');
+  return L.join('\n')}
+function itemSummary(c,x){const it=x.it;if(it.kind!=='m')return[it.model||it.desc,it.model&&it.desc?it.desc:'',it.code?'كود '+it.code:''].filter(Boolean).join('\n');
+  return cMeta(c).division==='hvac'?hvacSummary(x.s,x.f,x.t,it):fagorSummary(x.s,x.f,it)}
 // سلة العرض (ممكن تجمع من أكتر من كتالوج)
 function bGet(){try{return JSON.parse(localStorage.getItem('delta_basket')||'[]')}catch(_){return ui.basket||[]}}
 function bSet(b){ui.basket=b;try{localStorage.setItem('delta_basket',JSON.stringify(b))}catch(_){}}
 const bCur=i=>i.cur||'EUR',bUnit=i=>calc(i.cat,bCur(i),i.eur,i.p2);
 function bAdd(id){const c=curCat();if(!c)return;const x=catIndex(c)[id];if(!x)return;const m=cMeta(c),b=bGet(),e=b.find(i=>i.id===id&&i.cat===c.meta.id);
   if(e)e.qty++;else b.push({cat:c.meta.id,cur:m.currency||'EUR',title:m.offerTitle||'',id,name:x.it.model||x.it.desc,desc:x.it.model?x.it.desc||'':'',code:x.it.code||x.it.codeOpt||'',fam:x.f.name,eur:x.it.price,p2:x.it.price2||null,
-    specs:(x.it.specs||[]).slice(0,4).map(([a,v])=>a+': '+v).join(' · '),qty:1});
+    specs:(x.it.specs||[]).slice(0,4).map(([a,v])=>a+': '+v).join(' · '),sum:itemSummary(c,x),qty:1});
   bSet(b);toast('اتضاف للعرض ✅ ('+b.reduce((a,i)=>a+i.qty,0)+')');catBasketRender()}
 function bQty(i,v){const b=bGet();b[i].qty=Math.max(1,+v||1);bSet(b);setTimeout(catBasketRender,0)}
 function bDel(i){const b=bGet();b.splice(i,1);bSet(b);catBasketRender()}
@@ -1229,7 +1282,8 @@ const fByCur=o=>Object.entries(o).map(([c,v])=>fCur(v,c)).join(' + ');
 function bCopy(){const T=bTotals(),t=bText()+'\n\nالإجمالي: '+(T.g!=null?fEgp(T.g):fByCur(T.byCur));navigator.clipboard.writeText(t).then(()=>toast('اتنسخ ✅')).catch(()=>prompt('انسخ النص:',t))}
 function bQuote(){const T=bTotals(),b=bGet();if(T.g==null&&!confirm('فيه أصناف لسه ما اتحددلهاش تسعير بالجنيه (سعر اليورو في إعدادات التسعير) — المبلغ هيتحسب صفر. تكمل؟'))return;
   const titles=[...new Set(b.map(i=>i.title).filter(Boolean))];
-  const items=b.map(i=>{const u=bUnit(i);return{desc:[i.name,i.desc,i.code?'كود '+i.code:'',i.specs].filter(Boolean).join('\n'),qty:i.qty,price:u!=null?Math.round(u*100)/100:0}});
+  const items=b.map(i=>{const u=bUnit(i),cc=catById(i.cat),x=cc&&catIndex(cc)[i.id];const sum=x?itemSummary(cc,x):i.sum;
+    return{desc:sum||[i.name,i.desc,i.code?'كود '+i.code:''].filter(Boolean).join('\n'),qty:i.qty,price:u!=null?Math.round(u):0}});
   openForm('quotes',null,{subject:titles.join(' + ')||'توريد معدات',items,amount:Math.round(T.g||0),date:today()})}
 function catBasketRender(){const el=$('#catBasket');if(!el)return;const b=bGet();if(!b.length){el.innerHTML='';return}const T=bTotals(),H2=b.some(i=>i.p2!=null);
   el.innerHTML=`<div class="card" style="border:2px solid var(--green)"><h2>🧾 العرض اللي بتجهزه (${b.reduce((a,i)=>a+i.qty,0)} قطعة)</h2><div class="table-wrap"><table${rzTable('cat_basket'+(H2?'2':''))}><thead><tr>${['الصنف','الكمية','سعر الكتالوج / الموزع',...(H2?['سعر المستهلك']:[]),'سعر البيع للوحدة','الإجمالي',...(H2?['ربحك']:[]),''].map((h,i)=>rzTh('cat_basket'+(H2?'2':''),i,h)).join('')}</tr></thead><tbody>
@@ -1859,7 +1913,7 @@ function signBlock(B,z){z=z||signSz();const S=db.settings;
    ${S.signName?`<div>${esc(S.signName)}</div>`:''}${S.signTitle?`<div>${esc(S.signTitle)}</div>`:''}
    ${B.signature?`<img src="${B.signature}" style="width:${z.sig}px;display:block;margin:6px auto 0">`:''}
    ${B.stamp?`<img src="${B.stamp}" style="width:${z.stamp}px;display:block;margin:${z.gap}px auto 0;opacity:.92">`:''}</div>`}
-const bidi=t=>esc(t).replace(/[A-Za-z0-9][A-Za-z0-9.,&\-\/%]*(?: [A-Za-z0-9][A-Za-z0-9.,&\-\/%]*)*/g,m=>/[A-Za-z]/.test(m)?`<bdi dir="ltr">${m}</bdi>`:m);
+const bidi=t=>esc(t).replace(/[A-Za-z0-9][A-Za-z0-9.,&\-\/%]*(?: [A-Za-z0-9][A-Za-z0-9.,&\-\/%]*)*/g,m=>/[A-Za-z]/.test(m)?`<bdi dir="ltr"${m.length<=26?' style="white-space:nowrap"':''}>${m}</bdi>`:m);
 // عروض قديمة اتعملت من الكتالوج قبل البنود: نفك النص لبنود بسعرها
 function itemsFromText(t){const out=[];let cur=null;String(t||'').split('\n').forEach(l=>{const m=l.match(/^\s*\d+\)\s*([\d.]+)\s*×\s*(.+)$/);
   if(m){cur={desc:m[2].replace(/\s+—\s+كود\s+/,'\nكود ').trim(),qty:Number(m[1])||1,price:0};out.push(cur);return}
