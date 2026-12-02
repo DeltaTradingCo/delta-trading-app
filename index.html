@@ -326,6 +326,13 @@ const addMonths=(s,n)=>{const d=parse(s),day=d.getDate();d.setDate(1);d.setMonth
 const fmt=s=>s?s.split('-').reverse().join('/'):'—';
 const dayName=s=>s?parse(s).toLocaleDateString('ar-EG',{weekday:'long'}):'';
 const money=n=>(n||n===0)&&n!==''?Number(n).toLocaleString('en-US')+' ج.م':'—';
+// 💱 عملة عرض السعر
+const qCur=q=>/يورو|EUR/.test(q&&q.cur||'')?'EUR':'EGP',CUR_SYM={EGP:'ج.م',EUR:'€'};
+const curMoney=(n,c)=>(n||n===0)&&n!==''?(c==='EUR'?Number(n).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2})+' €':money(n)):'—';
+const qMoney=q=>curMoney(q.amount,qCur(q));
+function eurRate(){const s=db.settings.sales||{},all=Object.values(s.prc||{}).concat(s.pr?[s.pr]:[]);const r=all.map(p=>Number(p&&p.rate)||0).find(x=>x>1);return r||0}
+const qEgp=q=>qCur(q)==='EUR'?(Number(q.amount)||0)*(Number(q.fx)||eurRate()||0):(Number(q.amount)||0);
+const fmtN=(n,c)=>Number(n||0).toLocaleString('en-US',c==='EUR'?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:2});
 const cl=id=>db.clients.find(c=>c.id===id);
 const tech=id=>db.techs.find(t=>t.id===id);
 const clName=id=>cl(id)?.name||'—';
@@ -517,8 +524,10 @@ const ENT={
   {k:'refNo',l:'رقم المرجع',ph:'يُعطى تلقائياً لو تُرك فارغاً'},
   {k:'date',l:'تاريخ العرض',t:'date',req:1},
   {k:'subject',l:'موضوع العرض',t:'textarea',req:1,full:1,ph:'مثال: توريد وتركيب 4 تكييف سبليت 3 حصان / عقد صيانة سنوي'},
+  {k:'cur',l:'💱 عملة العرض',t:'select',opts:['جنيه مصري (ج.م)','يورو (€)']},
+  {k:'fx',l:'سعر اليورو بالجنيه (للإحصائيات بس — مش بيظهر في العرض)',t:'number',dep:['cur','يورو (€)']},
   {k:'items',l:'🧾 بنود العرض (اختياري — لو كتبتها الإجمالي بيتحسب لوحده)',t:'qitems',full:1},
-  {k:'amount',l:'💰 إجمالي العرض (ج.م)',t:'number',req:1},
+  {k:'amount',l:'💰 إجمالي العرض',t:'number',req:1},
   {k:'vat',l:'الضريبة',t:'select',opts:['غير شامل ضريبة القيمة المضافة','شامل ضريبة القيمة المضافة']},
   {k:'followDate',l:'📅 تاريخ المتابعة',t:'date'},
   {k:'qstatus',l:'الحالة',t:'select',opts:['مرسل — في انتظار الرد','قيد التفاوض','مقبول ✅','مرفوض','منتهي الصلاحية']},
@@ -845,7 +854,7 @@ const COLS={
   {h:'التاريخ',cls:'nowrap',s:r=>r.date||'',v:r=>fmt(r.date)},
   ...(withClient?[{h:'العميل',v:r=>clLink(r.clientId)+(r.contactName?`<br><span class="small muted">${esc(r.contactName)}</span>`:'')}]:[]),
   {h:'الموضوع',v:r=>`${esc(r.subject)}${r.jobId&&byId('jobs',r.jobId)?`<br><span class="ref small">→ ${esc(byId('jobs',r.jobId).no)}</span>`:''}${r.reply?`<div class="small muted" style="margin-top:3px">↩️ ${esc(r.reply)}</div>`:''}`},
-  {h:'الإجمالي',cls:'nowrap',s:r=>Number(r.amount)||0,v:r=>`<b>${money(r.amount)}</b><br><span class="small muted">${String(r.vat||'').startsWith('شامل')?'شامل الضريبة':'غير شامل الضريبة'}</span>`},
+  {h:'الإجمالي',cls:'nowrap',s:r=>qEgp(r),v:r=>`<b>${qMoney(r)}</b>${qCur(r)==='EUR'&&qEgp(r)?`<br><span class="small muted">≈ ${money(Math.round(qEgp(r)))}</span>`:''}<br><span class="small muted">${String(r.vat||'').startsWith('شامل')?'شامل الضريبة':'غير شامل الضريبة'}</span>`},
   {h:'الصلاحية',cls:'nowrap',s:r=>r.validUntil||'',v:r=>r.validUntil?`${fmt(r.validUntil)}${quoteExpired(r)?'<br>'+badge('انتهت صلاحيته'):''}`:'—'},
   {h:'المتابعة',cls:'nowrap',s:r=>quoteOpen(r)?(r.followDate||'9999'):'~',v:r=>r.followDate&&quoteOpen(r)?(()=>{const d=Math.round((parse(r.followDate)-parse(today()))/864e5);return`${fmt(r.followDate)}<br><b class="small" style="color:${d<=0?'var(--red)':d<=3?'var(--amber)':'var(--muted)'}">${d<0?'متأخرة '+(-d)+' يوم':d===0?'اليوم':'بعد '+d+' يوم'}</b>`})():'—'},
   {h:'الحالة',v:r=>`${badge(r.qstatus||'مرسل — في انتظار الرد')}${quoteDue(r)?'<br>'+badge('متابعة مستحقة'):''}`},
@@ -1071,9 +1080,9 @@ function markPaid(id){openForm('invoices',id,{payStatus:'مدفوعة',paidDate:
 function followUpLetter(id){openForm('letters',id,{lstatus:'تمت المتابعة',followDate:addDays(today(),7)});setTimeout(()=>{const r=$('#f_reply');if(r){r.focus();r.placeholder='اكتب نتيجة المتابعة (مع من تكلمت وماذا قال)…'}},100)}
 function followUpQuote(id){openForm('quotes',id,{qstatus:'قيد التفاوض',followDate:addDays(today(),7)});setTimeout(()=>{const r=$('#f_reply');if(r){r.focus();r.placeholder='اكتب نتيجة المتابعة (مع من تكلمت وماذا قال)…'}},100)}
 function quoteToJob(id){const q=byId('quotes',id);if(!q)return;ui.pendingQuote=id;
-  openForm('jobs',null,{clientId:q.clientId,title:String(q.subject||'').split('\n')[0].slice(0,120),details:`عرض سعر ${q.refNo} بتاريخ ${fmt(q.date)}\n${q.subject||''}`,value:q.amount,status:'جديد',kind:'توريد وتركيب'})}
-function quoteStats(list){const tot=list.reduce((a,r)=>a+(Number(r.amount)||0),0),acc=list.filter(r=>r.qstatus==='مقبول ✅'),accV=acc.reduce((a,r)=>a+(Number(r.amount)||0),0),
-  decided=list.filter(r=>['مقبول ✅','مرفوض'].includes(r.qstatus)).length,open=list.filter(quoteOpen),openV=open.reduce((a,r)=>a+(Number(r.amount)||0),0),due=list.filter(quoteDue).length;
+  openForm('jobs',null,{clientId:q.clientId,title:String(q.subject||'').split('\n')[0].slice(0,120),details:`عرض سعر ${q.refNo} بتاريخ ${fmt(q.date)}\n${q.subject||''}`,value:Math.round(qEgp(q))||q.amount,status:'جديد',kind:'توريد وتركيب'})}
+function quoteStats(list){const tot=Math.round(list.reduce((a,r)=>a+qEgp(r),0)),acc=list.filter(r=>r.qstatus==='مقبول ✅'),accV=Math.round(acc.reduce((a,r)=>a+qEgp(r),0)),
+  decided=list.filter(r=>['مقبول ✅','مرفوض'].includes(r.qstatus)).length,open=list.filter(quoteOpen),openV=Math.round(open.reduce((a,r)=>a+qEgp(r),0)),due=list.filter(quoteDue).length;
   return`<div class="stats" style="margin-bottom:12px"><div class="stat navy"><div class="n" style="font-size:22px">${money(tot)}</div><div class="l">إجمالي العروض (${list.length})</div></div><div class="stat amber"><div class="n" style="font-size:22px">${money(openV)}</div><div class="l">عروض مفتوحة (${open.length})</div></div><div class="stat"><div class="n" style="font-size:22px">${money(accV)}</div><div class="l">المقبول (${acc.length}) — نسبة القبول ${decided?Math.round(acc.length/decided*100):0}%</div></div>${due?`<div class="stat red"><div class="n">${due}</div><div class="l">متابعة مستحقة الآن</div></div>`:''}</div>`}
 /* ===================== Sales & Marketing (manager only) ===================== */
 const SEGMENTS=['مستشفى','عيادة / مركز طبي','فندق','مصنع','مدرسة / جامعة','شركة / مكاتب','مبنى إداري / مول','كمبوند / مبنى جديد','مقاول','جيم / نادي','مطعم / كافيه','مغسلة تجارية','سكني / فرد','أخرى'];
@@ -1282,6 +1291,12 @@ function bText(withSpecs=true){return bGet().map((i,k)=>{const u=bUnit(i);return
 function bTotals(){const b=bGet();let g=0,miss=false;const byCur={},byCur2={};b.forEach(i=>{const u=bUnit(i);if(u==null)miss=true;else g+=u*i.qty;byCur[bCur(i)]=(byCur[bCur(i)]||0)+i.eur*i.qty;if(i.p2!=null)byCur2[bCur(i)]=(byCur2[bCur(i)]||0)+i.p2*i.qty});return{g:miss?null:g,byCur,byCur2}}
 const fByCur=o=>Object.entries(o).map(([c,v])=>fCur(v,c)).join(' + ');
 function bCopy(){const T=bTotals(),t=bText()+'\n\nالإجمالي: '+(T.g!=null?fEgp(T.g):fByCur(T.byCur));navigator.clipboard.writeText(t).then(()=>toast('اتنسخ ✅')).catch(()=>prompt('انسخ النص:',t))}
+function eurUnit(i){if(bCur(i)!=='EUR')return null;const p=prS(i.cat,'EUR');return Math.round((p.base==='price2'&&i.p2!=null?i.p2*(1-p.disc/100):i.eur*(1-p.disc/100)*(1+p.ship/100)*(1+p.margin/100))*100)/100}
+function bQuoteEur(){const b=bGet();if(b.some(i=>bCur(i)!=='EUR'))return toast('فيه أصناف أسعارها بالجنيه — العرض باليورو للأصناف اللي كتالوجها باليورو بس');
+  const titles=[...new Set(b.map(i=>i.title).filter(Boolean))];
+  const items=b.map(i=>{const cc=catById(i.cat),x=cc&&catIndex(cc)[i.id];const sum=x?itemSummary(cc,x):i.sum;
+    return{desc:sum||[i.name,i.desc,i.code?'كود '+i.code:''].filter(Boolean).join('\n'),qty:i.qty,price:eurUnit(i)}});
+  openForm('quotes',null,{subject:titles.join(' + ')||'توريد معدات',items,amount:Math.round(qiTotal(items)*100)/100,cur:'يورو (€)',fx:eurRate()||'',date:today()})}
 function bQuote(){const T=bTotals(),b=bGet();if(T.g==null&&!confirm('فيه أصناف لسه ما اتحددلهاش تسعير بالجنيه (سعر اليورو في إعدادات التسعير) — المبلغ هيتحسب صفر. تكمل؟'))return;
   const titles=[...new Set(b.map(i=>i.title).filter(Boolean))];
   const items=b.map(i=>{const u=bUnit(i),cc=catById(i.cat),x=cc&&catIndex(cc)[i.id];const sum=x?itemSummary(cc,x):i.sum;
@@ -1291,7 +1306,7 @@ function catBasketRender(){const el=$('#catBasket');if(!el)return;const b=bGet()
   el.innerHTML=`<div class="card" style="border:2px solid var(--green)"><h2>🧾 العرض اللي بتجهزه (${b.reduce((a,i)=>a+i.qty,0)} قطعة)</h2><div class="table-wrap"><table${rzTable('cat_basket'+(H2?'2':''))}><thead><tr>${['الصنف','الكمية','سعر الكتالوج / الموزع',...(H2?['سعر المستهلك']:[]),'سعر البيع للوحدة','الإجمالي',...(H2?['ربحك']:[]),''].map((h,i)=>rzTh('cat_basket'+(H2?'2':''),i,h)).join('')}</tr></thead><tbody>
    ${b.map((i,k)=>{const u=bUnit(i);return`<tr><td><div class="cv"><b dir="ltr">${esc(i.name)}</b><div class="small muted">${esc(i.fam)}${i.code?' · '+esc(i.code):''}</div></div></td><td><input type="number" min="1" value="${i.qty}" style="width:60px" onchange="bQty(${k},this.value)"></td><td class="nowrap">${fCur(i.eur,bCur(i))}</td>${H2?`<td class="nowrap">${i.p2!=null?fCur(i.p2,bCur(i)):'—'}</td>`:''}<td class="nowrap">${fEgp(u)}</td><td class="nowrap"><b>${fEgp(u==null?null:u*i.qty)}</b></td>${H2?`<td class="nowrap small">${bCur(i)==='EGP'&&u!=null?fEgp((u-i.eur)*i.qty):'—'}</td>`:''}<td><button class="btn sm danger" onclick="bDel(${k})">✕</button></td></tr>`}).join('')}
    <tr><td colspan="2"><b>الإجمالي</b></td><td class="nowrap"><b>${fByCur(T.byCur)}</b></td>${H2?`<td class="nowrap"><b>${fByCur(T.byCur2)}</b></td>`:''}<td></td><td class="nowrap"><b>${fEgp(T.g)}</b></td>${H2?'<td></td>':''}<td></td></tr></tbody></table></div>
-   <div class="btns" style="margin-top:10px"><button class="btn primary" onclick="bQuote()">💼 إنشاء عرض سعر</button><button class="btn" onclick="bCopy()">📋 نسخ النص</button><button class="btn danger" onclick="if(confirm('تفريغ العرض؟')){bSet([]);catBasketRender()}">🗑️ تفريغ</button></div></div>`}
+   <div class="btns" style="margin-top:10px"><button class="btn primary" onclick="bQuote()">💼 إنشاء عرض سعر</button>${b.every(i=>bCur(i)==='EUR')?'<button class="btn navy" onclick="bQuoteEur()">💶 عرض سعر باليورو</button>':''}<button class="btn" onclick="bCopy()">📋 نسخ النص</button><button class="btn danger" onclick="if(confirm('تفريغ العرض؟')){bSet([]);catBasketRender()}">🗑️ تفريغ</button></div></div>`}
 const HEAT_AR={'Electric':'⚡ كهربا','Gas':'🔥 غاز','Steam':'♨️ بخار','Hot water':'🚿 مياه ساخنة','Heat pump':'♻️ Heat pump','Cooling only':'❄️ بارد فقط'};
 const heatLbl=(c,h)=>cMeta(c).division==='hvac'&&h==='Heat pump'?'🔥❄️ بارد/ساخن':(HEAT_AR[h]||h);
 function itemRow(c,it){const m=cMeta(c),cur=m.currency||'EUR',g=calc(c.meta.id,cur,it.price,it.price2),has2=CATS.has2;return`<tr><td><button class="btn sm primary" title="ضيف للعرض" onclick="bAdd('${it.id}')">➕</button></td><td><div class="cv" dir="ltr" style="text-align:left"><b>${esc(it.model||it.desc)}</b>${it.model&&it.desc?`<div class="small muted" dir="auto">${esc(it.desc)}</div>`:''}<div>${it.new?'<span class="badge b-green">New</span> ':''}${it.cap!=null?`<span class="badge">${it.cap} ${m.division==='hvac'?'k BTU':'kg'}</span> `:''}${it.heat?`<span class="badge b-amber">${esc(heatLbl(c,it.heat))}</span>`:''}</div></div></td>
@@ -1905,13 +1920,13 @@ const qiRow=(it={})=>it.head?`<tr class="qi-row qi-h" style="background:#eef2f8"
   <td><input class="qi-q" type="number" min="0" step="any" value="${it.qty??1}" style="width:70px" oninput="qiCalc()"></td>
   <td><input class="qi-p" type="number" min="0" step="any" value="${it.price??''}" style="width:110px" oninput="qiCalc()"></td>
   <td class="qi-t nowrap">—</td><td><button type="button" class="btn sm danger" onclick="this.closest('tr').remove();qiCalc()">✕</button></td></tr>`;
-function qiEditor(items){setTimeout(qiCalc,0);return`<div class="table-wrap"><table><thead><tr><th>البيان</th><th>الكمية</th><th>سعر الوحدة (ج.م)</th><th>الإجمالي</th><th></th></tr></thead><tbody id="qi_rows">${items.map(qiRow).join('')}</tbody>
+function qiEditor(items){setTimeout(()=>{qiCalc();const c=$('#f_cur');if(c&&!c.dataset.h){c.dataset.h=1;c.addEventListener('change',()=>{qiCalc();if(qCur({cur:c.value})==='EUR'&&$('#f_fx')&&!$('#f_fx').value&&eurRate())$('#f_fx').value=eurRate()})}},0);return`<div class="table-wrap"><table><thead><tr><th>البيان</th><th>الكمية</th><th>سعر الوحدة <span class="qi-cur"></span></th><th>الإجمالي</th><th></th></tr></thead><tbody id="qi_rows">${items.map(qiRow).join('')}</tbody>
   <tfoot><tr><td colspan="3"><b>الإجمالي</b></td><td id="qi_sum" class="nowrap"><b>—</b></td><td></td></tr></tfoot></table></div>
   <div class="btns" style="margin-top:6px"><button type="button" class="btn sm" onclick="$('#qi_rows').insertAdjacentHTML('beforeend',qiRow());qiCalc()">+ بند</button><button type="button" class="btn sm" onclick="$('#qi_rows').insertAdjacentHTML('beforeend',qiRow({head:true}))">+ عنوان مجموعة</button><button type="button" class="btn sm" onclick="closeModal();location.hash='#/sales';ui.salesTab='catalog';render()">📚 اختار من الكتالوج</button></div>`}
 function qiRead(){return[...document.querySelectorAll('#qi_rows .qi-row')].map(r=>r.classList.contains('qi-h')?{head:true,desc:r.querySelector('.qi-d').value.trim()}:({desc:r.querySelector('.qi-d').value.trim(),qty:Number(r.querySelector('.qi-q').value)||0,price:Number(r.querySelector('.qi-p').value)||0})).filter(x=>x.desc||x.price)}
 const qiTotal=items=>items.filter(x=>!x.head).reduce((a,x)=>a+(Number(x.qty)||0)*(Number(x.price)||0),0);
-function qiCalc(){const rows=[...document.querySelectorAll('#qi_rows .qi-row:not(.qi-h)')];rows.forEach(r=>{const t=(Number(r.querySelector('.qi-q').value)||0)*(Number(r.querySelector('.qi-p').value)||0);r.querySelector('.qi-t').textContent=t?money(t):'—'});
-  const it=qiRead(),sum=qiTotal(it);if($('#qi_sum'))$('#qi_sum').innerHTML=`<b>${sum?money(sum):'—'}</b>`;if(it.length&&$('#f_amount')){$('#f_amount').value=Math.round(sum*100)/100;$('#f_amount').readOnly=true}else if($('#f_amount'))$('#f_amount').readOnly=false}
+function qiCalc(){const fc=qCur({cur:$('#f_cur')?.value}),cs=document.querySelector('.qi-cur');if(cs)cs.textContent='('+CUR_SYM[fc]+')';const lb=$('#f_amount')?.closest('.f')?.querySelector('label');if(lb&&!lb.dataset.b){lb.dataset.b=lb.innerHTML}if(lb)lb.innerHTML=lb.dataset.b.replace('💰 إجمالي العرض','💰 إجمالي العرض ('+CUR_SYM[fc]+')');const rows=[...document.querySelectorAll('#qi_rows .qi-row:not(.qi-h)')];rows.forEach(r=>{const t=(Number(r.querySelector('.qi-q').value)||0)*(Number(r.querySelector('.qi-p').value)||0);r.querySelector('.qi-t').textContent=t?curMoney(t,fc):'—'});
+  const it=qiRead(),sum=qiTotal(it);if($('#qi_sum'))$('#qi_sum').innerHTML=`<b>${sum?curMoney(sum,fc):'—'}</b>`;if(it.length&&$('#f_amount')){$('#f_amount').value=Math.round(sum*100)/100;$('#f_amount').readOnly=true}else if($('#f_amount'))$('#f_amount').readOnly=false}
 const signSz=()=>({sig:Number(db.settings.sigW)||150,stamp:Number(db.settings.stampW)||170,gap:db.settings.signGap??-4});
 function signBlock(B,z){z=z||signSz();const S=db.settings;
   return`<div class="signblk" style="width:${Math.max(z.sig,z.stamp)+40}px;text-align:center;font-weight:700;margin-right:auto">
@@ -1926,7 +1941,7 @@ function itemsFromText(t){const out=[];let cur=null;String(t||'').split('\n').fo
   if(cur&&l.trim())cur.desc+='\n'+l.trim()});return out}
 const qItems=q=>(q.items&&q.items.length)?q.items:itemsFromText(q.subject);
 const qSubject=q=>String(q.subject||'').split('\n')[0].replace(/[:：]\s*$/,'');
-function quoteParts(q,B={}){const c=cl(q.clientId)||{},items=qItems(q),S=db.settings,incl=String(q.vat||'').startsWith('شامل');
+function quoteParts(q,B={}){const c=cl(q.clientId)||{},items=qItems(q),S=db.settings,incl=String(q.vat||'').startsWith('شامل'),qc=qCur(q),CS=qc==='EUR'?'€':'ج.م';
   const td='padding:5px 7px;border:1px solid #333;vertical-align:middle;font-size:13px',th=td+';background:#d9d9d9;font-weight:700;text-align:center';
   let n=0;const terms=[['validity',q.tValidity],['delivery',q.tDelivery],['warranty',q.tWarranty],['payment',q.tPayment]].map(([k,v])=>[k,v||qtDef(k)]);
   const head=[];
@@ -1938,10 +1953,10 @@ function quoteParts(q,B={}){const c=cl(q.clientId)||{},items=qItems(q),S=db.sett
    <div style="text-align:center;font-weight:700;margin-bottom:8px"><span style="text-decoration:underline">الموضــــــوع: ${bidi(qSubject(q))}</span></div>
    <div style="font-weight:700;margin-bottom:10px">${bidi(S.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-')}</div>`);
   const col=`<colgroup><col style="width:28px"><col><col style="width:50px"><col style="width:95px"><col style="width:120px"></colgroup>`;
-  const thead=`<thead><tr><th style="${th}">م</th><th style="${th}">البيان</th><th style="${th}">العدد</th><th style="${th}">سعر القطعة</th><th style="${th}">إجمالي السعر (ج.م)</th></tr></thead>`;
+  const thead=`<thead><tr><th style="${th}">م</th><th style="${th}">البيان</th><th style="${th}">العدد</th><th style="${th}">سعر القطعة</th><th style="${th}">إجمالي السعر (${CS})</th></tr></thead>`;
   const rows=(items.length?items:[{desc:q.subject||'',qty:1,price:Number(q.amount)||0}]).map(x=>x.head?`<tr><td colspan="5" style="${td};background:#dce6f1;text-align:center;font-weight:700">${esc(x.desc)}</td></tr>`
-    :`<tr><td style="${td};text-align:center">${++n}</td><td style="${td}">${String(x.desc||'').split('\n').map((l,i)=>`<div dir="rtl" style="${i?'font-size:11.5px;color:#333':'font-weight:700'}">${bidi(l)}</div>`).join('')}</td><td style="${td};text-align:center">${x.qty}</td><td style="${td};text-align:center">${Number(x.price).toLocaleString('en-US')}</td><td style="${td};text-align:center">${((Number(x.qty)||0)*(Number(x.price)||0)).toLocaleString('en-US')}</td></tr>`);
-  rows.push(`<tr><td colspan="4" style="${td};font-weight:700">الإجمالي ${incl?'شامل':'غير شامل'} الضريبة</td><td style="${td};text-align:center;font-weight:700">${Number(q.amount||0).toLocaleString('en-US')}</td></tr>`);
+    :`<tr><td style="${td};text-align:center">${++n}</td><td style="${td}">${String(x.desc||'').split('\n').map((l,i)=>`<div dir="rtl" style="${i?'font-size:11.5px;color:#333':'font-weight:700'}">${bidi(l)}</div>`).join('')}</td><td style="${td};text-align:center">${x.qty}</td><td style="${td};text-align:center">${fmtN(x.price,qc)}</td><td style="${td};text-align:center">${fmtN((Number(x.qty)||0)*(Number(x.price)||0),qc)}</td></tr>`);
+  rows.push(`<tr><td colspan="4" style="${td};font-weight:700">الإجمالي ${incl?'شامل':'غير شامل'} الضريبة</td><td style="${td};text-align:center;font-weight:700">${fmtN(q.amount,qc)} ${CS}</td></tr>`);
   const tail=[`<div style="height:18px"></div><table style="width:100%;border-collapse:collapse;margin-bottom:14px"><tr><th colspan="2" style="padding:5px;border:1px solid #000;background:#000;color:#fff;font-size:14px;text-align:center">شــــــــروط العــــــــرض</th></tr>
      ${terms.map(([k,v])=>`<tr><td style="${td};width:150px;font-weight:700">▪ &nbsp;${QT_LBL[k]}</td><td style="${td}">${bidi(v)}</td></tr>`).join('')}</table>`];
   if(q.terms)tail.push(`<div style="white-space:pre-wrap;margin-bottom:12px;font-size:13px">${esc(q.terms)}</div>`);
@@ -1993,7 +2008,8 @@ function buildQuoteDocx(D, Q){
     P([run('الموضــــــوع: '+Q.subject,{b:1,u:1})],{al:C,after:120}),P(Q.intro,{b:1,after:160})];
   // 2) جدول البنود
   const W=[520,5420,820,1680,2026];// م، البيان، العدد، سعر القطعة، الإجمالي (twips) — مجموع 10466
-  const hdr=['م','البيان','العدد','سعر القطعة','إجمالي السعر (ج.م)'];
+  const CS=Q.cur==='EUR'?'€':'ج.م',fN=n=>Number(n||0).toLocaleString('en-US',Q.cur==='EUR'?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:2});
+  const hdr=['م','البيان','العدد','سعر القطعة',`إجمالي السعر (${CS})`];
   const rows=[new TableRow({tableHeader:true,children:hdr.map((h,i)=>cell(P(h,{b:1,al:C,size:24,after:0}),{w:W[i],fill:'D9D9D9'}))})];
   let n=0;
   Q.items.forEach(x=>{
@@ -2003,10 +2019,10 @@ function buildQuoteDocx(D, Q){
       cell(P(String(++n),{al:C,size:24,after:0}),{w:W[0]}),
       cell(lines.map((l,i)=>P(l,{b:i===0,size:i?20:24,after:0,color:i?'333333':undefined})),{w:W[1]}),
       cell(P(String(x.qty),{al:C,size:24,after:0}),{w:W[2]}),
-      cell(P(Number(x.price).toLocaleString('en-US'),{al:C,size:24,after:0}),{w:W[3]}),
-      cell(P(((Number(x.qty)||0)*(Number(x.price)||0)).toLocaleString('en-US'),{al:C,size:24,after:0}),{w:W[4]})]}))});
+      cell(P(fN(x.price),{al:C,size:24,after:0}),{w:W[3]}),
+      cell(P(fN((Number(x.qty)||0)*(Number(x.price)||0)),{al:C,size:24,after:0}),{w:W[4]})]}))});
   rows.push(new TableRow({cantSplit:true,children:[cell(P(`الإجمالي ${Q.incl?'شامل':'غير شامل'} الضريبة`,{b:1,size:24,after:0}),{span:4}),
-    cell(P(Number(Q.amount||0).toLocaleString('en-US'),{b:1,al:C,size:24,after:0}),{w:W[4]})]}));
+    cell(P(fN(Q.amount)+' '+CS,{b:1,al:C,size:24,after:0}),{w:W[4]})]}));
   body.push(new Table({visuallyRightToLeft:true,width:{size:100,type:WidthType.PERCENTAGE},layout:TableLayoutType.FIXED,columnWidths:W,rows}),P('',{after:200}));
   // 3) شروط العرض
   const TW=[2400,8066];
@@ -2041,7 +2057,7 @@ async function wordQuote(){const qid=$('#repView')?.dataset.qid,q=qid&&byId('quo
     const c=cl(q.clientId)||{},S=db.settings,z=signSz();
     const Q={ref:q.refNo||'',dateStr:String(q.date||'').replace(/-/g,'/'),client:c.name||'',contact:q.contactName||c.contact||'',subject:qSubject(q),
       intro:S.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-',
-      items:qItems(q).length?qItems(q):[{desc:q.subject||'',qty:1,price:Number(q.amount)||0}],amount:q.amount,incl:String(q.vat||'').startsWith('شامل'),
+      items:qItems(q).length?qItems(q):[{desc:q.subject||'',qty:1,price:Number(q.amount)||0}],amount:q.amount,cur:qCur(q),incl:String(q.vat||'').startsWith('شامل'),
       terms:[['validity',q.tValidity],['delivery',q.tDelivery],['warranty',q.tWarranty],['payment',q.tPayment]].map(([k,v])=>[QT_LBL[k],v||qtDef(k)]),
       notes:q.terms||'',signName:S.signName||'',signTitle:S.signTitle??'المدير العام',lh:await toImg('letterhead'),stamp:await toImg('stamp'),sig:await toImg('signature'),sigW:z.sig,stampW:z.stamp};
     const blob=await buildQuoteDocx(window.docx,Q),name=`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.docx`;
@@ -2092,7 +2108,7 @@ async function reportPdf(mode){
   toast('جاري تجهيز ملف PDF...');
   const mob=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const S0=db.settings,msg=waFill(q?(S0.waQuote||WA_DEF.q):(S0.waVisit||WA_DEF.v),{'المسؤول':q?(q.contactName||c.contact||''):(c.contact||''),'العميل':c.name||'','رقم':q?(q.refNo||''):(v.no||''),
-    'التاريخ':fmt((q||v).date),'الموضوع':q?qSubject(q):'','الإجمالي':q&&q.amount?Number(q.amount).toLocaleString('en-US')+' ج.م':'','الشركة':S0.companyEn||'Delta Trading Co.'});
+    'التاريخ':fmt((q||v).date),'الموضوع':q?qSubject(q):'','الإجمالي':q&&q.amount?qMoney(q):'','الشركة':S0.companyEn||'Delta Trading Co.'});
   const waN=waNum(c.phone);
   try{
     await loadScript('libs/html2canvas.min.js');
