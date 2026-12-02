@@ -340,6 +340,9 @@ const clName=id=>cl(id)?.name||'—';
 const leadOf=q=>q&&q.leadId?(db.leads||[]).find(l=>l.id===q.leadId):null;
 function qParty(q){if(!q)return{};if(q.clientId&&cl(q.clientId))return cl(q.clientId);const l=leadOf(q);if(!l)return{};if(l.clientId&&cl(l.clientId))return cl(l.clientId);
   return{name:l.name||'',contact:l.contact||'',phone:l.phone||l.phone2||'',ref:'عميل محتمل',lead:true,id:''}}
+// تحويل تقريبي للحروف العربي لإنجليزي (لأسماء الملفات بس)
+function arLatin(t){const M={'ا':'a','أ':'a','إ':'e','آ':'a','ب':'b','ت':'t','ث':'th','ج':'g','ح':'h','خ':'kh','د':'d','ذ':'z','ر':'r','ز':'z','س':'s','ش':'sh','ص':'s','ض':'d','ط':'t','ظ':'z','ع':'a','غ':'gh','ف':'f','ق':'k','ك':'k','ل':'l','م':'m','ن':'n','ه':'h','ة':'a','و':'o','ي':'y','ى':'a','ئ':'e','ؤ':'o','ء':''};
+  return String(t).replace(/[\u064B-\u0652]/g,'').split(/\s+/).map(w=>{let o=[...w].map(ch=>ch in M?M[ch]:(/[A-Za-z0-9.&-]/.test(ch)?ch:'')).join('');o=o.replace(/^al(?=.)/,'El-');return o?o[0].toUpperCase()+o.slice(1):''}).filter(Boolean).join(' ').replace(/[()]/g,'').trim()}
 const qPartyName=q=>qParty(q).name||'—';
 function partyOpts(){const C=[...db.clients].filter(c=>!ui0.div||clDiv(c)===ui0.div).sort((a,b)=>(a.seq||0)-(b.seq||0)).map(c=>({v:c.id,t:`${c.ref} — ${c.name}`,k:[c.ref,c.name,c.contact,c.phone,c.area].join(' ')}));
   const L=(db.leads||[]).filter(l=>!l.clientId&&(!ui0.div||!l.division||l.division===ui0.div)).map(l=>({v:'L:'+l.id,t:`🎯 ${l.name}${l.area?' — '+l.area:''}`,lead:1,k:[l.name,l.contact,l.phone,l.area,l.segment].join(' ')}));return C.concat(L)}
@@ -447,6 +450,7 @@ const ENT={
  clients:{one:'عميل',fields:[
   {k:'division',l:'القسم',t:'select',req:1,full:1,opts:[['hvac','❄️ HVAC — تكييف وتبريد (كود CH)'],['laundry','🧺 Laundry — معدات المغاسل (كود CL)']]},
   {k:'name',l:'اسم العميل / الجهة',req:1,full:1},
+  {k:'nameEn',l:'الاسم بالإنجليزي (اختياري — بيتكتب في اسم ملف العرض على واتساب)',full:1,ph:'مثال: Africana Hotel'},
   {k:'type',l:'نوع العميل',t:'select',opts:CLIENT_TYPES},
   {k:'status',l:'الحالة',t:'select',opts:['نشط','محتمل','متوقف']},
   {k:'contact',l:'الشخص المسؤول'},
@@ -2156,7 +2160,8 @@ async function reportPdf(mode){
     else{const ph=(H-2*m)*cnv.width/iw;for(let y=0,pg=0;y<cnv.height;y+=ph,pg++){const part=document.createElement('canvas');part.width=cnv.width;part.height=Math.min(ph,cnv.height-y);part.getContext('2d').drawImage(cnv,0,y,cnv.width,part.height,0,0,cnv.width,part.height);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*iw/cnv.width)}}}
     const name=q?`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.pdf`:`تقرير زيارة ${v.no.replace(/\//g,'-')}.pdf`,blob=pdf.output('blob'),latin=(c.name||'').match(/[A-Za-z][A-Za-z0-9 .&'-]*/g),
       // اسم إنجليزي للملف اللي بيتبعت على واتساب — ويندوز/واتساب بيبوّظوا الأسماء العربي في المشاركة
-      enName=(q?`Quotation ${String(q.refNo||'').replace(/\//g,'-')}`:`Visit Report ${String(v.no||'').replace(/\//g,'-')}`)+(latin?' - '+latin.join(' ').replace(/\s+/g,' ').trim():'')+' - Delta Trading Co.pdf',
+      enCl=(c.nameEn||'').trim()||(latin?latin.join(' ').replace(/\s+/g,' ').trim():'')||arLatin(c.name||''),
+      enName=(q?`Quotation ${String(q.refNo||'').replace(/\//g,'-')}`:`Visit Report ${String(v.no||'').replace(/\//g,'-')}`)+(enCl?' - '+enCl.replace(/[\\/:*?"<>|]/g,''):'')+'.pdf',
       file=new File([blob],enName,{type:'application/pdf'});
     if(mode==='wa')return waPrompt({file,blob,name,msg,waN,mob,who:c.name||''})
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
