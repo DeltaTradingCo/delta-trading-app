@@ -2125,7 +2125,7 @@ function waPrompt(o){$('#waBox')?.remove();const d=document.createElement('div')
   $('#waSave').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(o.blob);a.download=o.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم حفظ ملف PDF ✅')};
   const L=$('#waLink');
   (async()=>{try{if(MODE!=='cloud')throw new Error('اللينك بيشتغل في النسخة الأونلاين بس');
-      const sid=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');await Cloud.putShare(sid,await blobToB64(o.blob),o.name);
+      const sid=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');await Cloud.putShare(sid,await blobToB64(o.blob),o.file.name);
       const link=SHARE_BASE+sid;if(!document.body.contains(L))return;
       L.href=waUrl(o.waN,o.msg+'\n\n'+(db.settings.waLinkLbl??WA_DEF.l)+'\n'+link,o.mob);L.style.pointerEvents='';L.style.opacity='';
       L.innerHTML=`🔗 ابعت لينك الملف على شات ${esc(o.who)||'العميل'}<div style="font-size:11.5px;font-weight:400;opacity:.85">بيفتح المحادثة على طول والرسالة فيها لينك الـ PDF</div>`;L.onclick=()=>setTimeout(()=>d.remove(),400)}
@@ -2154,7 +2154,10 @@ async function reportPdf(mode){
     if(ih<=H-2*m)pdf.addImage(img,'JPEG',m,m,iw,ih);
     else if(ih<=(H-2*m)*1.3){const fh=H-2*m,fw=iw*fh/ih;pdf.addImage(img,'JPEG',(W-fw)/2,m,fw,fh)}
     else{const ph=(H-2*m)*cnv.width/iw;for(let y=0,pg=0;y<cnv.height;y+=ph,pg++){const part=document.createElement('canvas');part.width=cnv.width;part.height=Math.min(ph,cnv.height-y);part.getContext('2d').drawImage(cnv,0,y,cnv.width,part.height,0,0,cnv.width,part.height);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*iw/cnv.width)}}}
-    const name=q?`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.pdf`:`تقرير زيارة ${v.no.replace(/\//g,'-')}.pdf`,blob=pdf.output('blob'),file=new File([blob],name,{type:'application/pdf'});
+    const name=q?`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.pdf`:`تقرير زيارة ${v.no.replace(/\//g,'-')}.pdf`,blob=pdf.output('blob'),latin=(c.name||'').match(/[A-Za-z][A-Za-z0-9 .&'-]*/g),
+      // اسم إنجليزي للملف اللي بيتبعت على واتساب — ويندوز/واتساب بيبوّظوا الأسماء العربي في المشاركة
+      enName=(q?`Quotation ${String(q.refNo||'').replace(/\//g,'-')}`:`Visit Report ${String(v.no||'').replace(/\//g,'-')}`)+(latin?' - '+latin.join(' ').replace(/\s+/g,' ').trim():'')+' - Delta Trading Co.pdf',
+      file=new File([blob],enName,{type:'application/pdf'});
     if(mode==='wa')return waPrompt({file,blob,name,msg,waN,mob,who:c.name||''})
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
     
