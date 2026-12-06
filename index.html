@@ -309,7 +309,7 @@ const TECH_ADD=['clients','jobs','logs'];
 const techOwns=x=>x.techId===ME.techId||x.createdBy===ME.email;
 const TECH_HIDE={jobs:['value']};
 const blank=()=>({settings:{company:'Delta Trading Co.',companyEn:'Delta Trading Co.',email:'deltatradingco.eg@gmail.com',phone:'',address:'',prefix:'CH',startSeq:1,prefixL:'CL',startSeqL:1,lastBackup:''},
-  clients:[],techs:[],contracts:[],visits:[],jobs:[],logs:[],invoices:[],jobPrices:[],letters:[],quotes:[],leads:[],tasks:[],leaves:[],hr:[]});
+  clients:[],techs:[],contracts:[],visits:[],jobs:[],logs:[],invoices:[],jobPrices:[],letters:[],quotes:[],leads:[],tasks:[],leaves:[],hr:[],attendance:[]});
 let db;
 function load(){try{const s=localStorage.getItem(KEY);db=s?JSON.parse(s):blank()}catch(e){db=blank()}
   const b=blank();for(const k in b){if(!(k in db))db[k]=b[k]}db.settings={...b.settings,...db.settings};fixName()}
@@ -1044,9 +1044,9 @@ function startSideRz(e){e.preventDefault();const sd=document.querySelector('.sid
 function resetSideW(){try{localStorage.removeItem('delta_sidew')}catch(_){}applySideW()}
 window.addEventListener('resize',applySideW);
 try{ui.sort=JSON.parse(localStorage.getItem('delta_sort')||'{}')||{}}catch(e){ui.sort={}}
-const NAV=[['dashboard','🏠','الرئيسية'],['tasks','✅','المهام'],['daily','📋','المتابعة اليومية'],['clients','👥','العملاء'],['contracts','📄','العقود'],['invoices','🧾','الفواتير'],['sales','📈','Sales & Marketing'],['quotes','💼','عروض الأسعار'],['letters','✉️','الخطابات الصادرة'],
+const NAV=[['dashboard','🏠','الرئيسية'],['tasks','✅','المهام'],['att','⏱️','الحضور والانصراف'],['daily','📋','المتابعة اليومية'],['clients','👥','العملاء'],['contracts','📄','العقود'],['invoices','🧾','الفواتير'],['sales','📈','Sales & Marketing'],['quotes','💼','عروض الأسعار'],['letters','✉️','الخطابات الصادرة'],
  ['visits','🔧','زيارات الصيانة'],['jobs','🏗️','الأعمال الجارية والجديدة'],['logs','📝','سجل الأعمال اليومية'],['techs','👤','الموظفين'],['settings','⚙️','الإعدادات والنسخ']];
-const NAV_TECH=[['tasks','✅','مهامي'],['daily','📋','زياراتي وشغلي اليومي'],['clients','👥','العملاء'],['jobs','🏗️','الأعمال'],['visits','🔧','زياراتي'],['logs','📝','سجل أعمالي'],['emp','👤','ملفي وإجازاتي']];
+const NAV_TECH=[['tasks','✅','مهامي'],['att','⏱️','حضوري وانصرافي'],['daily','📋','زياراتي وشغلي اليومي'],['clients','👥','العملاء'],['jobs','🏗️','الأعمال'],['visits','🔧','زياراتي'],['logs','📝','سجل أعمالي'],['emp','👤','ملفي وإجازاتي']];
 function renderNav(page){
   const mine=x=>!isTech()||x.techId===ME.techId;
   const late=db.visits.filter(v=>visitStatus(v)==='متأخرة'&&mine(v)).length,expN=isTech()?0:expiringContracts().length,letN=isTech()?0:lettersDue().length,salN=isTech()?0:leadsDue().length,qN=isTech()?0:quotesDue().length;
@@ -1854,6 +1854,89 @@ const myTaskBadge=()=>{if(!ME)return 0;const L=taskList();return isTech()?L.filt
 
 
 /* daily follow-up */
+/* ===================== ⏱️ الحضور والانصراف ===================== */
+// أيام العمل: الأحد → الخميس — الجمعة والسبت إجازة — المواعيد 9 ← 3 (قابلة للتعديل)
+const attCfg=()=>({start:'09:00',end:'15:00',grace:10,since:'2026-12-06',...(db.settings.att||{})});
+// الحساب بيبدأ من تاريخ تشغيل نظام الحضور أو تاريخ التعيين (الأحدث)
+const attSince=tid=>{const h=(FD().hr||[]).find(x=>x.techId===tid||x.id===tid),a=attCfg().since||'',b=(h&&h.hireDate)||'';return a>b?a:b};
+const ATT_ST=['حاضر','غياب','غياب بإذن','إجازة سنوية','إجازة عارضة','إجازة مرضية','مأمورية / شغل برة','إجازة رسمية'];
+const isWeekend=d=>{const w=new Date(d+'T12:00:00').getDay();return w===5||w===6};
+const tsDate=x=>x?(x.toDate?x.toDate():x.seconds!=null?new Date(x.seconds*1000):new Date(x)):null;
+function attNorm(r){const a=tsDate(r.inAt),b=tsDate(r.outAt);return{...r,inAt:a?a.toISOString():'',outAt:b?b.toISOString():''}}
+const hm=iso=>{if(!iso)return'';const d=new Date(iso);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const mins=t=>{if(!t)return null;const[a,b]=t.split(':').map(Number);return a*60+b};
+const m2t=m=>{m=Math.max(0,Math.round(m));return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+const attId=(tid,d)=>`${tid}_${d}`;
+const attRec=(tid,d)=>(FD().attendance||[]).find(a=>a.techId===tid&&a.date===d);
+function attIn(r){return r?(r.inM||hm(r.inAt)):''}function attOut(r){return r?(r.outM||hm(r.outAt)):''}
+function attLeave(tid,d){return(FD().leaves||[]).find(l=>l.techId===tid&&l.status==='موافق'&&d>=l.from&&d<=(l.to||l.from))}
+// حالة اليوم لموظف
+function attDay(tid,d){const C=attCfg(),r=attRec(tid,d),lv=attLeave(tid,d),wk=isWeekend(d),i=attIn(r),o=attOut(r);
+  const x={d,r,in:i,out:o,wk,late:0,early:0,work:0,st:'',cls:''};
+  if(r&&r.status&&r.status!=='حاضر'){x.st=r.status;x.cls=/غياب$/.test(r.status)?'bad':'lv';return x}
+  if(i){x.st=wk?'حضور يوم إجازة':'حاضر';x.cls='ok';const a=mins(i),b=o?mins(o):null;
+    if(!wk){x.late=Math.max(0,a-mins(C.start)-C.grace>0?a-mins(C.start):0);if(b!=null)x.early=Math.max(0,mins(C.end)-b)}
+    if(b!=null)x.work=Math.max(0,b-a);else if(d<today()){x.st+=' — لم يسجل انصراف';x.cls='warn'}
+    if(x.late)x.cls='warn';return x}
+  if(lv){x.st=/مرض/.test(lv.type)?'إجازة مرضية':/مأمورية/.test(lv.type)?'مأمورية / شغل برة':'إجازة '+lv.type;x.cls='lv';return x}
+  if(wk){x.st='إجازة أسبوعية';x.cls='wk';return x}
+  if(d<attSince(tid)){x.pre=1;return x}
+  if(d<today()){x.st='غياب';x.cls='bad'}else if(d===today()){x.st='لم يسجل حضور بعد';x.cls='warn'}
+  return x}
+function attMonth(tid,ym){const[y,m]=ym.split('-').map(Number),n=new Date(y,m,0).getDate(),D=[];for(let i=1;i<=n;i++)D.push(attDay(tid,`${ym}-${String(i).padStart(2,'0')}`));return D}
+function attSum(D){const t=today(),P=D.filter(x=>x.d<=t),S={work:0,present:0,absent:0,annual:0,sick:0,mission:0,other:0,late:0,lateM:0,early:0,earlyM:0,hours:0,noOut:0};
+  P.forEach(x=>{if(x.pre)return;if(!x.wk&&x.st!=='إجازة رسمية')S.work++;if(x.in&&!(x.r&&x.r.status&&x.r.status!=='حاضر')){S.present++;if(x.late){S.late++;S.lateM+=x.late}if(x.early){S.early++;S.earlyM+=x.early}S.hours+=x.work;if(!x.out&&x.d<t)S.noOut++}
+    else if(/غياب/.test(x.st)&&x.st!=='غياب بإذن')S.absent++;else if(/مرض/.test(x.st))S.sick++;else if(/مأمورية/.test(x.st))S.mission++;else if(/إجازة/.test(x.st)&&!x.wk&&x.st!=='إجازة رسمية')S.annual++;else if(x.st==='غياب بإذن')S.other++});return S}
+// زرار الحضور/الانصراف أعلى الصفحة
+function attBar(){const tid=myEmpId();if(!tid)return'';const d=today(),x=attDay(tid,d),C=attCfg();
+  const btn=!x.in?`<button class="btn primary" onclick="attPunch()">🟢 تسجيل حضور</button>`:!x.out?`<button class="btn navy" onclick="attPunch()">🔴 تسجيل انصراف</button>`:'';
+  return`<div class="card" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;border-inline-start:4px solid ${x.in&&!x.out?'#2e7d4f':x.out?'#8a94a6':'#e0a100'}">
+   <div><b>⏱️ ${dayName(d)} ${fmt(d)}</b> <span class="small muted">— المواعيد ${C.start} ← ${C.end}${x.wk?' — النهارده إجازة أسبوعية':''}</span><br>
+   <span class="small">${x.in?`حضور: <b>${x.in}</b>${x.late?` <span style="color:#c27c00">(متأخر ${x.late} دقيقة)</span>`:''}`:x.st}${x.out?` — انصراف: <b>${x.out}</b>${x.early?` <span style="color:#c27c00">(بدري ${x.early} دقيقة)</span>`:''} — ساعات: <b>${m2t(x.work)}</b>`:''}</span></div>
+   <div class="btns">${btn}<a class="btn" href="#/att">📅 الشهر</a></div></div>`}
+async function attPunch(){const tid=myEmpId();if(!tid)return toast('حسابك مش مربوط بموظف');const d=today(),r=attRec(tid,d),first=!attIn(r);
+  if(!first&&attOut(r))return toast('سجلت انصراف النهارده خلاص');
+  if(!first&&!confirm('تسجيل انصراف دلوقتي؟'))return;
+  const id=attId(tid,d),now=new Date().toISOString();
+  if(MODE==='cloud'){try{await Cloud.attPunch(id,{id,techId:tid,date:d,by:ME.email},first);toast(first?'✅ تم تسجيل الحضور':'✅ تم تسجيل الانصراف')}catch(e){console.error(e);toast('❌ '+(e.code==='permission-denied'?'انشر قواعد Firebase الجديدة (attendance)':e.message))}}
+  else{const A=FD().attendance||(FD().attendance=[]);let x=A.find(a=>a.id===id);if(!x){x={id,techId:tid,date:d,by:ME.email,inAt:now};A.push(x)}else x.outAt=now;save();toast(first?'✅ تم تسجيل الحضور':'✅ تم تسجيل الانصراف');render()}}
+function attEditForm(tid,d){if(isTech())return;const r=attRec(tid,d)||{},x=attDay(tid,d);
+  $('#mTitle').textContent=`⏱️ ${empName(tid)} — ${dayName(d)} ${fmt(d)}`;
+  $('#mForm').innerHTML=`<div class="fgrid"><div class="f full"><label>الحالة</label><select id="at_st"><option value="">تلقائي (${esc(x.st||'—')})</option>${ATT_ST.map(o=>`<option ${o===r.status?'selected':''}>${o}</option>`).join('')}</select></div>
+   <div class="f"><label>وقت الحضور</label><input id="at_in" type="time" value="${esc(attIn(r))}"></div><div class="f"><label>وقت الانصراف</label><input id="at_out" type="time" value="${esc(attOut(r))}"></div>
+   <div class="f full"><label>ملاحظات</label><input id="at_note" value="${esc(r.note||'')}"></div>
+   <div class="f full small muted">${r.inAt?`الحضور المسجل من الموبايل: ${hm(r.inAt)}`:''}${r.outAt?` — الانصراف: ${hm(r.outAt)}`:''}${r.inM||r.outM?' — (معدّل يدوي)':''}</div></div>
+   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="attEditSave('${tid}','${d}')">💾 حفظ</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+  $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'att'};$('#modal').classList.remove('hidden')}
+async function attEditSave(tid,d){const id=attId(tid,d),r=attRec(tid,d),inV=$('#at_in').value,outV=$('#at_out').value;
+  const data={id,techId:tid,date:d,status:$('#at_st').value,note:$('#at_note').value.trim(),inM:inV&&inV!==hm(r&&r.inAt)?inV:(inV?'':'—'),outM:outV&&outV!==hm(r&&r.outAt)?outV:(outV?'':'—'),editedBy:ME.email,editedAt:new Date().toISOString()};
+  if(data.inM==='—')data.inM=r&&r.inAt?'':'';if(data.outM==='—')data.outM=r&&r.outAt?'':'';
+  if(!inV&&r&&r.inAt)data.inM='';if(!outV&&r&&r.outAt)data.outM='';
+  closeModal();if(MODE==='cloud'){try{await Cloud.attEdit(id,data);toast('تم الحفظ')}catch(e){toast('❌ '+e.message)}}else{const A=FD().attendance||(FD().attendance=[]);let x=A.find(a=>a.id===id);if(!x){x={...data};A.push(x)}else Object.assign(x,data);save();render()}}
+function attSetCfg(){const s=db.settings;s.att={...attCfg(),start:$('#ac_s').value||'09:00',end:$('#ac_e').value||'15:00',grace:Number($('#ac_g').value)||0,since:$('#ac_f').value||attCfg().since};putSettings();toast('تم الحفظ');render()}
+function viewAtt(){$('#main').innerHTML=viewAttH()}
+function viewAttH(){const mgr=!isTech(),ym=ui.attMonth||today().slice(0,7);ui.attMonth=ym;
+  const emps=FD().techs.filter(t=>t.status!=='غير نشط'),me=myEmpId();let tid=mgr?(ui.attEmp??''):me;if(!mgr)ui.attEmp=me;
+  const C=attCfg(),mv=k=>{const[y,m]=ym.split('-').map(Number),d=new Date(y,m-1+k,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+  const head=`<div class="page-head"><h1>⏱️ ${mgr?'الحضور والانصراف':'حضوري وانصرافي'}</h1><div class="btns">
+    <button class="btn" onclick="ui.attMonth='${mv(-1)}';render()">◀ الشهر اللي فات</button><input type="month" value="${ym}" onchange="ui.attMonth=this.value;render()" style="width:auto"><button class="btn" onclick="ui.attMonth='${mv(1)}';render()">الشهر الجاي ▶</button>
+    ${mgr?`<select onchange="ui.attEmp=this.value;render()" style="width:auto"><option value="">👥 كل الموظفين</option>${emps.map(t=>`<option value="${t.id}" ${t.id===tid?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}
+    ${tid?`<button class="btn" onclick="leaveForm('${tid}')">🌴 ${mgr?'تسجيل إجازة':'طلب إجازة / مرضي'}</button>`:''}</div></div>
+    <div class="small muted" style="margin:-6px 0 10px">أيام العمل من الأحد للخميس — الجمعة والسبت إجازة — المواعيد ${C.start} ← ${C.end} (سماحية تأخير ${C.grace} دقيقة)${mgr?` <button class="btn sm" onclick="this.nextElementSibling.style.display=''">⚙️</button><span style="display:none"> بداية <input id="ac_s" type="time" value="${C.start}" style="width:auto"> نهاية <input id="ac_e" type="time" value="${C.end}" style="width:auto"> سماحية <input id="ac_g" type="number" value="${C.grace}" style="width:70px"> د — الحساب من <input id="ac_f" type="date" value="${C.since}" style="width:auto"> <button class="btn sm primary" onclick="attSetCfg()">حفظ</button></span>`:''}</div>`;
+  const bar=me?attBar():'';
+  if(mgr&&!tid){const rows=emps.map(t=>{const S=attSum(attMonth(t.id,ym)),td=attDay(t.id,today());
+      return`<tr onclick="ui.attEmp='${t.id}';render()" style="cursor:pointer"><td><b>${esc(t.name)}</b><br><span class="small muted">${esc(t.specialty||'')}</span></td><td>${ym===today().slice(0,7)?`<span class="badge ${td.cls}">${esc(td.st)}</span>${td.in?`<br><span class="small">${td.in}${td.out?' ← '+td.out:''}</span>`:''}`:'—'}</td>
+       <td>${S.work}</td><td><b style="color:#2e7d4f">${S.present}</b></td><td><b style="color:${S.absent?'#c0392b':'inherit'}">${S.absent}</b></td><td>${S.annual}</td><td>${S.sick}</td><td>${S.mission}</td><td>${S.late?`${S.late} مرة<br><span class="small muted">${m2t(S.lateM)} س</span>`:'0'}</td><td>${S.early?`${S.early} مرة<br><span class="small muted">${m2t(S.earlyM)} س</span>`:'0'}</td><td>${m2t(S.hours)}</td></tr>`}).join('');
+    return head+bar+`<div class="card" style="overflow-x:auto"><table class="tbl"><thead><tr><th>الموظف</th><th>النهارده</th><th>أيام العمل</th><th>حضور</th><th>غياب</th><th>إجازات</th><th>مرضي</th><th>مأمورية</th><th>تأخير</th><th>انصراف بدري</th><th>ساعات العمل</th></tr></thead><tbody>${rows||'<tr><td colspan="11" class="muted">مفيش موظفين</td></tr>'}</tbody></table>
+     <div class="small muted" style="margin-top:6px">دوس على أي موظف عشان تشوف أيامه بالتفصيل وتعدّل أي يوم.</div></div><style>.badge.ok{background:#e6f4ea;color:#1e6b3a}.badge.bad{background:#fde8e8;color:#b02a2a}.badge.warn{background:#fff4dc;color:#a36a00}.badge.lv{background:#eaf0ff;color:#2c4a9a}.badge.wk{background:#f0f0f0;color:#777}</style>`}
+  if(!tid)return head+`<div class="card muted">حسابك مش مربوط بموظف.</div>`;
+  const D=attMonth(tid,ym),S=attSum(D),stat=(n,l,c)=>`<div class="stat" style="min-width:110px"><div class="n" style="${c?'color:'+c:''}">${n}</div><div class="l">${l}</div></div>`;
+  const rows=D.map(x=>`<tr class="${x.wk&&!x.in?'muted':''}" ${mgr?`onclick="attEditForm('${tid}','${x.d}')" style="cursor:pointer${x.wk&&!x.in?';background:#fafafa':''}"`:x.wk&&!x.in?'style="background:#fafafa"':''}>
+     <td class="nowrap"><b>${dayName(x.d)}</b> ${fmt(x.d)}</td><td>${x.st?`<span class="badge ${x.cls}">${esc(x.st)}</span>`:''}</td><td>${x.in||''}${x.late?`<br><span class="small" style="color:#c27c00">تأخير ${x.late} د</span>`:''}</td><td>${x.out||''}${x.early?`<br><span class="small" style="color:#c27c00">بدري ${x.early} د</span>`:''}</td><td>${x.work?m2t(x.work):''}</td><td class="small">${esc((x.r&&x.r.note)||'')}</td></tr>`).join('');
+  return head+bar+`${mgr?`<div class="btns" style="margin-bottom:8px"><button class="btn" onclick="ui.attEmp='';render()">← كل الموظفين</button><b style="align-self:center">${esc(empName(tid))}</b></div>`:''}
+   <div class="stats">${stat(S.work,'أيام عمل لحد النهارده')}${stat(S.present,'حضور','#2e7d4f')}${stat(S.absent,'غياب',S.absent?'#c0392b':'')}${stat(S.annual,'إجازات')}${stat(S.sick,'إجازة مرضية')}${stat(S.mission,'مأمورية')}${stat(S.late+' <span class="small">('+m2t(S.lateM)+')</span>','مرات التأخير',S.late?'#c27c00':'')}${stat(S.early,'انصراف بدري',S.early?'#c27c00':'')}${stat(m2t(S.hours),'ساعات العمل')}</div>
+   <div class="card" style="overflow-x:auto;margin-top:10px"><table class="tbl"><thead><tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th>ملاحظات</th></tr></thead><tbody>${rows}</tbody></table>${mgr?'<div class="small muted" style="margin-top:6px">دوس على أي يوم عشان تعدّل الحالة أو المواعيد (غياب بإذن، إجازة رسمية، نسي يسجل…).</div>':''}</div>
+   <style>.badge.ok{background:#e6f4ea;color:#1e6b3a}.badge.bad{background:#fde8e8;color:#b02a2a}.badge.warn{background:#fff4dc;color:#a36a00}.badge.lv{background:#eaf0ff;color:#2c4a9a}.badge.wk{background:#f0f0f0;color:#777}</style>`}
 function viewDaily(){
   const d=ui.dailyDate||today();ui.dailyDate=d;
   if(isTech())ui.daily_tech=ME.techId;
@@ -2411,7 +2494,8 @@ function render(){
   if(isTech()&&page!=='client'&&!NAV_TECH.some(n=>n[0]===page))page='tasks';
   FULL=db;if(page!=='settings')db=divView(FULL);
   try{renderNav(page);
-  ({dashboard:viewDashboard,daily:viewDaily,clients:viewClients,client:()=>viewClient(arg),contracts:viewContracts,invoices:viewInvoices,quotes:viewQuotes,sales:viewSales,letters:viewLetters,visits:viewVisits,jobs:viewJobs,logs:viewLogs,techs:viewTechs,tasks:viewTasks,emp:()=>viewEmp(arg),settings:viewSettings}[page]||viewDashboard)();
+  ({dashboard:viewDashboard,daily:viewDaily,clients:viewClients,client:()=>viewClient(arg),contracts:viewContracts,invoices:viewInvoices,quotes:viewQuotes,sales:viewSales,letters:viewLetters,visits:viewVisits,jobs:viewJobs,logs:viewLogs,techs:viewTechs,tasks:viewTasks,att:viewAtt,emp:()=>viewEmp(arg),settings:viewSettings}[page]||viewDashboard)();
+  if(['dashboard','daily','tasks','emp'].includes(page)&&myEmpId()){const pb=attBar();if(pb)$('#main').insertAdjacentHTML('afterbegin',pb)}
   if(MODE==='cloud'){const sb=syncBanner();if(sb)$('#main').insertAdjacentHTML('afterbegin',sb)}
   }finally{db=FULL;FULL=null}
 }
@@ -2544,6 +2628,8 @@ async function startCloud(){
     setSettings:s=>FS.setDoc(FS.doc(fdb,'meta','settings'),clean(s)).catch(fail),
     setUser:(e,d)=>FS.setDoc(FS.doc(fdb,'users',e),d).catch(fail),
     delUser:e=>FS.deleteDoc(FS.doc(fdb,'users',e)).catch(fail),
+    attPunch:(id,data,first)=>FS.setDoc(FS.doc(fdb,'attendance',id),first?{...data,inAt:FS.serverTimestamp()}:{outAt:FS.serverTimestamp()},{merge:!first}),
+    attEdit:(id,data)=>FS.setDoc(FS.doc(fdb,'attendance',id),data,{merge:true}),
     putFile:async(id,b64,type,kind='contract',owner='')=>{const CH=700000,n=Math.ceil(b64.length/CH);const bt=FS.writeBatch(fdb);
       for(let i=0;i<n;i++)bt.set(FS.doc(fdb,'files',`${id}_${i}`),{fileId:id,kind,owner:owner||'',i,n,type:type||'',data:b64.slice(i*CH,(i+1)*CH)});await bt.commit()},
     getFile:async id=>{let q=await FS.getDocs(isTech()?FS.query(FS.collection(fdb,'files'),FS.where('fileId','==',id),FS.where('kind','==','job')):FS.query(FS.collection(fdb,'files'),FS.where('fileId','==',id)));
@@ -2579,11 +2665,11 @@ async function startCloud(){
     if(!role||(role==='tech'&&!techId)){showDenied(email);return}
     ME={email,role,techId,name:u.displayName,photo:u.photoURL};
     gate(`<p class="muted">جاري تحميل البيانات...</p>`);
-    const cols=role==='manager'?['clients','techs','contracts','visits','jobs','logs','invoices','jobPrices','letters','quotes','leads','tasks','leaves','hr','users']:['clients','techs','visits','jobs','logs','tasks','leaves','hr'];
-    const OWN={tasks:'assignee',leaves:'techId',hr:'techId'};const src=k=>role!=='manager'&&OWN[k]?FS.query(FS.collection(fdb,k),FS.where(OWN[k],'==',techId)):FS.collection(fdb,k);
+    const cols=role==='manager'?['clients','techs','contracts','visits','jobs','logs','invoices','jobPrices','letters','quotes','leads','tasks','leaves','hr','attendance','users']:['clients','techs','visits','jobs','logs','tasks','leaves','hr','attendance'];
+    const OWN={tasks:'assignee',leaves:'techId',hr:'techId',attendance:'techId'};const src=k=>role!=='manager'&&OWN[k]?FS.query(FS.collection(fdb,k),FS.where(OWN[k],'==',techId)):FS.collection(fdb,k);
     const loaded=new Set(),need=cols.length+1;
     const mark=k=>{if(loaded.has(k))return scheduleRender();loaded.add(k);if(loaded.size===need){gate(null);if(role==='manager'){migrateJobValues();restoreContractPrices()}render();setTimeout(checkExpiryNotify,1500)}};
-    cols.forEach(k=>unsubs.push(FS.onSnapshot(src(k),{includeMetadataChanges:true},snap=>{db[k]=snap.docs.map(d=>k==='users'?{email:d.id,...d.data()}:d.data());const pn=snap.docs.filter(d=>d.metadata.hasPendingWrites).length;if(pn!==(SYNC.pending[k]||0)){SYNC.pending[k]=pn;if(loaded.has(k))scheduleRender()}mark(k)},e=>{console.error(k,e);mark(k)})));
+    cols.forEach(k=>unsubs.push(FS.onSnapshot(src(k),{includeMetadataChanges:true},snap=>{db[k]=snap.docs.map(d=>k==='users'?{email:d.id,...d.data()}:k==='attendance'?attNorm(d.data({serverTimestamps:'estimate'})):d.data());const pn=snap.docs.filter(d=>d.metadata.hasPendingWrites).length;if(pn!==(SYNC.pending[k]||0)){SYNC.pending[k]=pn;if(loaded.has(k))scheduleRender()}mark(k)},e=>{console.error(k,e);mark(k)})));
     unsubs.push(FS.onSnapshot(FS.doc(fdb,'meta','settings'),s=>{db.settings={...blank().settings,...(s.exists()?s.data():{})};fixName();mark('settings')},e=>{console.error(e);mark('settings')}));
   });
 }
