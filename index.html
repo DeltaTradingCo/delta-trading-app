@@ -1651,7 +1651,7 @@ const isFieldTech=t=>!t||!t.specialty||/فني/.test(t.specialty);
 const empName=id=>{const t=FD().techs.find(x=>x.id===id);return t?t.name:''};
 const isMgrEmail=e=>{e=String(e||'').toLowerCase();return OWNER_EMAILS.includes(e)||(fullDb().users||[]).some(u=>u.email===e&&u.role==='manager')||(MODE!=='cloud'&&ME&&ME.email===e)};
 const myEmpId=()=>isTech()?ME.techId:((FD().techs.find(t=>t.email&&ME&&t.email.toLowerCase()===String(ME.email).toLowerCase())||{}).id||'');
-const HR_DOCS=[['id_front','🪪 البطاقة — وش'],['id_back','🪪 البطاقة — ضهر'],['photo','🖼️ صورة شخصية'],['criminal','📄 فيش وتشبيه'],['military','🎖️ موقف التجنيد'],['qualification','🎓 المؤهل الدراسي'],['birth','📄 شهادة الميلاد'],['work_stub','📋 كعب العمل'],['insurance_print','🏛️ برنت التأمينات'],['contract','📝 عقد العمل'],['insurance','🏛️ استمارة التأمينات (1 / 6)'],['health','🩺 الكشف الطبي / الشهادة الصحية'],['license','🚗 رخصة القيادة'],['other','📎 مستند آخر']];
+const HR_DOCS=[['id_front','💳 البطاقة — وش'],['id_back','💳 البطاقة — ضهر'],['photo','🖼️ صورة شخصية'],['criminal','📄 فيش وتشبيه'],['military','🎖️ موقف التجنيد'],['qualification','🎓 المؤهل الدراسي'],['birth','📄 شهادة الميلاد'],['work_stub','📋 كعب العمل'],['insurance_print','🏛️ برنت التأمينات'],['contract','📝 عقد العمل'],['insurance','🏛️ استمارة التأمينات (1 / 6)'],['health','🩺 الكشف الطبي / الشهادة الصحية'],['license','🚗 رخصة القيادة'],['other','📎 مستند آخر']];
 const docLabel=k=>(HR_DOCS.find(d=>d[0]===k)||[k,k])[1];
 const LEAVE_TYPES=['سنوية','عارضة','مرضية','بدون مرتب','مأمورية / شغل برة','أخرى'];
 const hrOf=id=>(FD().hr||[]).find(h=>h.id===id)||null;
@@ -1667,7 +1667,7 @@ function hrAlerts(){const out=[];(FD().hr||[]).forEach(h=>{const t=FD().techs.fi
 function missingDocs(id){const h=hrOf(id),have=new Set((h&&h.docs||[]).map(d=>d.type));return HR_REQ.filter(k=>!have.has(k))}
 // المستندات المطلوبة من كل موظف
 const HR_REQ=['id_front','id_back','photo','birth','work_stub','insurance_print','criminal'];
-function hrReqBox(id,mgr){const h=hrOf(id),D=(h&&h.docs)||[];return`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:12px">${HR_REQ.map(k=>{const d=D.filter(x=>x.type===k).slice(-1)[0];return`<div style="border:1px solid ${d?'#9fd0ae':'#f0b4b4'};background:${d?'#f2faf4':'#fdf4f4'};border-radius:10px;padding:8px 10px"><div style="font-weight:700;font-size:13.5px">${d?'✅':'❌'} ${docLabel(k)}</div><div class="btns" style="margin-top:6px">${d?`<button class="btn sm" onclick="openFile('${d.id}')">👁️ فتح</button>`:''}${mgr?`<button class="btn sm ${d?'':'primary'}" onclick="hrDocForm('${id}','${k}')">${d?'🔄 تغيير':'📤 رفع'}</button>`:d?'':'<span class="small muted">ناقص</span>'}</div></div>`}).join('')}</div>`}
+function hrReqBox(id,mgr){const h=hrOf(id),D=(h&&h.docs)||[],miss=HR_REQ.filter(k=>!D.some(x=>x.type===k));if(!miss.length)return'<div class="small" style="color:#1e6b3a;font-weight:700;margin-bottom:10px">✅ كل المستندات المطلوبة موجودة</div>';return`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:12px">${miss.map(k=>{const d=null;return`<div style="border:1px solid ${d?'#9fd0ae':'#f0b4b4'};background:${d?'#f2faf4':'#fdf4f4'};border-radius:10px;padding:8px 10px"><div style="font-weight:700;font-size:13.5px">${d?'✅':'❌'} ${docLabel(k)}</div><div class="btns" style="margin-top:6px">${d?`<button class="btn sm" onclick="openFile('${d.id}')">👁️ فتح</button>`:''}${mgr?`<button class="btn sm ${d?'':'primary'}" onclick="hrDocForm('${id}','${k}')">${d?'🔄 تغيير':'📤 رفع'}</button>`:d?'':'<span class="small muted">ناقص</span>'}</div></div>`}).join('')}</div>`}
 
 /* ---- قائمة الموظفين ---- */
 function viewTechs(){
@@ -1703,12 +1703,12 @@ function viewEmp(id){
    ${I('تاريخ التعيين',h.hireDate&&fmt(h.hireDate))}${I('نوع العقد',h.contractType)}${I('نهاية العقد',h.contractEnd&&fmt(h.contractEnd))}${I('رقم التأمينات',h.insuranceNo)}${I('تاريخ التأمين',h.insuranceDate&&fmt(h.insuranceDate))}
    ${I('للطوارئ',[h.emergencyName,h.emergencyRel].filter(Boolean).join(' — '))}${h.emergencyPhone?`<div><b>تليفون الطوارئ</b>${telLink(h.emergencyPhone)}</div>`:I('تليفون الطوارئ','')}</div>${h.notes?`<p class="small" style="white-space:pre-wrap">${esc(h.notes)}</p>`:''}</div>
   <div class="card"><h2>📁 المستندات (${docs.length}) ${mgr?`<button class="btn sm primary no-print" onclick="hrDocForm('${id}')">+ رفع مستند</button>`:''}</h2>
-   <div class="rep-sec" style="margin:4px 0 6px">📋 المستندات المطلوبة (${HR_REQ.length-missingDocs(id).length} من ${HR_REQ.length})</div>${hrReqBox(id,mgr)}
-   ${missingDocs(id).length?`<div class="small" style="margin-bottom:8px">⚠️ ناقص: ${missingDocs(id).map(docLabel).join('، ')}</div>`:''}<div class="rep-sec" style="margin:4px 0 6px">📁 كل الملفات</div>
+   <div class="rep-sec" style="margin:4px 0 6px">📋 المستندات المطلوبة — ${missingDocs(id).length?`ناقص ${missingDocs(id).length} من ${HR_REQ.length}`:'مكتملة'}</div>${hrReqBox(id,mgr)}
+   <div class="rep-sec" style="margin:4px 0 6px">📁 كل الملفات</div>
    ${docs.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px">${docs.map(d=>{const n=docDaysLeft(d);return`<div class="card" style="margin:0;padding:10px">
      <div style="font-weight:700">${docLabel(d.type)}</div><div class="small muted" style="word-break:break-all">${esc(d.name||'')}</div>
      ${d.expiry?`<div class="small">ينتهي ${fmt(d.expiry)} ${n<0?'<span class="badge b-red">منتهي</span>':n<=30?`<span class="badge b-amber">باقي ${n} يوم</span>`:''}</div>`:''}
-     <div class="btns" style="margin-top:6px"><button class="btn sm" onclick="openFile('${d.id}')">👁️ فتح</button>${mgr?`<button class="btn sm danger" onclick="hrDocDel('${id}','${d.id}')">حذف</button>`:''}</div></div>`}).join('')}</div>`:'<div class="muted small">لسه مفيش مستندات مرفوعة</div>'}</div>
+     <div class="btns" style="margin-top:6px"><button class="btn sm" onclick="openFile('${d.id}')">👁️ فتح</button>${mgr?`<button class="btn sm" onclick="hrDocForm('${id}','${d.type}','${d.id}')">🔄 تغيير</button><button class="btn sm danger" onclick="hrDocDel('${id}','${d.id}')">حذف</button>`:''}</div></div>`}).join('')}</div>`:'<div class="muted small">لسه مفيش مستندات مرفوعة</div>'}</div>
   <div class="card"><h2>🌴 الإجازات — ${yr}: استخدم ${used} من ${bal} يوم (باقي ${Math.max(0,bal-used)})</h2>
    ${lv.length?`<div class="table-wrap"><table><thead><tr><th>النوع</th><th>من</th><th>إلى</th><th>الأيام</th><th>الحالة</th><th>ملاحظات</th><th></th></tr></thead><tbody>${lv.map(l=>`<tr><td>${esc(l.type)}</td><td>${fmt(l.from)}</td><td>${fmt(l.to||l.from)}</td><td>${leaveDays(l)}</td><td>${badge(l.status)}</td><td class="small">${esc(l.note||'')}</td>
      <td class="no-print">${isBoss()?`${l.status!=='موافق'?`<button class="btn sm primary" onclick="leaveSet('${l.id}','موافق')">موافقة</button>`:''}${l.status!=='مرفوض'?`<button class="btn sm" onclick="leaveSet('${l.id}','مرفوض')">رفض</button>`:''}<button class="btn sm" onclick="leaveForm('${l.techId}','${l.id}')">✏️ تعديل</button><button class="btn sm danger" onclick="leaveDel('${l.id}')">حذف</button>`:l.status==='مطلوبة'&&l.techId===myEmpId()?`<button class="btn sm danger" onclick="leaveDel('${l.id}')">إلغاء الطلب</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="muted small">مفيش إجازات مسجلة</div>'}</div>
@@ -1727,20 +1727,21 @@ function hrForm(id){const t=FD().techs.find(x=>x.id===id),h=hrOf(id)||{};
 function hrSave(id){const arr=FD().hr||(FD().hr=[]);let h=arr.find(x=>x.id===id);if(!h){h={id,techId:id,docs:[]};arr.push(h)}
   ['nationalId','birthDate','address','qualification','military','hireDate','contractType','contractEnd','insuranceNo','insuranceDate','annualLeave','emergencyName','emergencyRel','emergencyPhone','notes'].forEach(k=>{const el=$('#hr_'+k);if(el)h[k]=k==='annualLeave'?(+el.value||''):el.value.trim()});
   h.techId=id;h.updatedAt=new Date().toISOString();put('hr',h);closeModal();toast('تم الحفظ');render()}
-function hrDocForm(id,pre){const t=FD().techs.find(x=>x.id===id);
-  $('#mTitle').textContent='📤 رفع مستند — '+(t?t.name:'');
+function hrDocForm(id,pre,rep){const t=FD().techs.find(x=>x.id===id);
+  $('#mTitle').textContent=(rep?'🔄 تغيير مستند — ':'📤 رفع مستند — ')+(t?t.name:'');
   $('#mForm').innerHTML=`<div class="fgrid"><div class="f"><label>نوع المستند</label><select id="hd_type">${HR_DOCS.map(([k,l])=>`<option value="${k}" ${k===pre?'selected':''}>${l}</option>`).join('')}</select></div>
    <div class="f"><label>تاريخ الانتهاء (لو ليه — البطاقة، الرخصة، الشهادة الصحية…)</label><input id="hd_exp" type="date"></div>
    <div class="f full"><label>الملف (صورة أو PDF) — ممكن تختار أكتر من صورة</label><div class="btns"><label class="btn">📷 كاميرا<input id="hd_cam" type="file" accept="image/*" capture="environment" style="display:none" onchange="hdPicked()"></label><label class="btn">📁 اختيار ملف<input id="hd_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="hdPicked()"></label></div><div id="hd_picked" class="small muted" style="margin-top:6px"></div></div></div>
-   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="hrDocSave('${id}')">رفع</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="hrDocSave('${id}','${rep||''}')">${rep?'🔄 رفع النسخة الجديدة':'رفع'}</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'hrdoc'};$('#modal').classList.remove('hidden')}
 function hdPicked(){const n=[...($('#hd_cam')?.files||[]),...($('#hd_pick')?.files||[])];$('#hd_picked').textContent=n.length?'✅ '+n.map(f=>f.name).join('، '):''}
-async function hrDocSave(id){const files=[...($('#hd_cam')?.files||[]),...($('#hd_pick')?.files||[])];if(!files.length){toast('اختار ملف الأول');return}
+async function hrDocSave(id,rep){const files=[...($('#hd_cam')?.files||[]),...($('#hd_pick')?.files||[])];if(!files.length){toast('اختار ملف الأول');return}
   const type=$('#hd_type').value,expiry=$('#hd_exp').value;closeModal();toast('⏳ جاري رفع المستند…');
   const arr=FD().hr||(FD().hr=[]);let h=arr.find(x=>x.id===id);if(!h){h={id,techId:id,docs:[]};arr.push(h)}h.docs=h.docs||[];
   try{for(const f0 of files){const f=await shrink(f0),fid=uid();await Files.put(fid,f,'hr',id);h.docs.push({id:fid,type,name:f.name,fileType:f.type,size:f.size,expiry,uploadedAt:new Date().toISOString()})}
     if(type==='photo'){const ps=h.docs.filter(d=>d.type==='photo');ps.slice(0,-1).forEach(d=>{Files.del(d.id)});h.docs=h.docs.filter(d=>d.type!=='photo'||d===ps[ps.length-1])}
-    h.techId=id;put('hr',h);toast('تم رفع المستند ✅');render()}catch(e){console.error(e);toast('❌ لم يتم الرفع: '+(e.code==='permission-denied'?'ليس لديك صلاحية (انشر قواعد Firebase الجديدة)':e.message))}}
+    if(rep){const o=h.docs.find(d=>d.id===rep);if(o){Files.del(rep);h.docs=h.docs.filter(d=>d.id!==rep)}}
+    h.techId=id;put('hr',h);toast(rep?'تم تغيير المستند ✅':'تم رفع المستند ✅');render()}catch(e){console.error(e);toast('❌ لم يتم الرفع: '+(e.code==='permission-denied'?'ليس لديك صلاحية (انشر قواعد Firebase الجديدة)':e.message))}}
 function hrDocDel(id,fid){if(!confirm('حذف المستند ده نهائياً؟'))return;const h=hrOf(id);if(!h)return;h.docs=(h.docs||[]).filter(d=>d.id!==fid);Files.del(fid);put('hr',h);render()}
 function leaveForm(id,lid){const mgr=isBoss(),L0=lid?(FD().leaves||[]).find(x=>x.id===lid):null;
   $('#mTitle').textContent=(mgr?'🌴 تسجيل إجازة — ':'🌴 طلب إجازة — ')+empName(id);
