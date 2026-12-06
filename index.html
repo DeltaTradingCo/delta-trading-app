@@ -217,6 +217,13 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--navy);
 .rep-t{width:100%;border-collapse:collapse;margin-bottom:14px;font-size:13.5px}.rep-t th{background:#f3f5f9;width:16%;white-space:nowrap}
 .rep-t td,.rep-t th{border:1px solid #bbb;padding:6px 8px;text-align:right;vertical-align:top}
 .rep-sec{font-weight:800;color:var(--navy);margin:8px 0 4px;font-size:14px}
+.eqt{width:100%;border-collapse:collapse;font-size:13px}.eqt th{background:#f3f6f4;font-size:12px;padding:5px 4px;text-align:right;white-space:nowrap}.eqt td{padding:3px 2px;border-bottom:1px solid #eee}.eqt input,.eqt select{padding:6px 6px;font-size:13px;min-width:0;width:100%}
+.chk-u{border:1px solid #d9e2dc;border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#fbfdfc}.chk-u.ok{border-color:#8cc8a0;background:#f2faf4}.chk-u.down{border-color:#e7a0a0;background:#fdf3f3}.chk-u.warn{border-color:#ecc77c;background:#fffaf0}
+.chk-h{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-weight:700;font-size:13.5px;margin-bottom:6px}
+.chk-items{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}.chk-items label{display:inline-flex;align-items:center;gap:4px;font-weight:500;cursor:pointer}.chk-items input{width:18px;height:18px}
+.chk-loc{background:var(--navy);color:#fff;border-radius:8px;padding:4px 10px;font-weight:700;margin:10px 0 6px;display:inline-block}
+.rep .chk-r{border:1px solid #bbb;border-radius:6px;padding:5px 8px;margin-bottom:6px;break-inside:avoid;font-size:12px}.rep .chk-r .hd{font-weight:800;font-size:12.5px;display:flex;justify-content:space-between;gap:8px}
+.rep .chk-r .it{display:inline-block;margin-inline-end:12px;white-space:nowrap}.rep .chk-r .st{font-weight:700}
 .sign2{display:flex;gap:24px;margin-top:18px}.sigcol{flex:1;border:1px solid #bbb;border-radius:8px;padding:8px 12px}
 .sigbox{height:110px;border-bottom:1px solid #333;margin-bottom:6px;display:flex;align-items:center;justify-content:center}.sigbox img{max-height:105px;max-width:100%}
 .rep-no{text-align:center;background:#f3f5f9;border:1px solid #dde2ea;border-radius:8px;padding:6px 10px;margin:-6px 0 14px;font-size:13.5px}
@@ -297,7 +304,7 @@ let Cloud=null;
 const isTech=()=>ME&&ME.role==='tech';
 const isMgr=()=>ME&&ME.role==='manager';
 /* fields a technician may change */
-const TECH_EDIT={clients:'*',jobs:'*',logs:'*',visits:['status','work','parts','notes','attachments','signature','techSignature']};
+const TECH_EDIT={clients:'*',jobs:'*',logs:'*',visits:['status','work','parts','notes','attachments','signature','techSignature','checks']};
 const TECH_ADD=['clients','jobs','logs'];
 const techOwns=x=>x.techId===ME.techId||x.createdBy===ME.email;
 const TECH_HIDE={jobs:['value']};
@@ -443,6 +450,61 @@ function visitStatus(v){return v.status==='مجدولة'&&v.date<today()?'متأ
 
 /* ===================== Entities (forms) ===================== */
 const CLIENT_TYPES=['شركة','مستشفى','فندق','مغسلة','مصنع','بنك','مدرسة / جامعة','جهة حكومية','سكني / فرد','أخرى'];
+/* ===== 🧰 معدات العقد + قوائم الفحص ===== */
+const EQ_TYPES=[['سبليت حائطي','ac'],['كاسيت','ac'],['دولاب / فري ستاند','ac'],['كونسيلد (مخفي)','ac'],['باكدج يونيت','ac'],['VRF — وحدة داخلية','ac'],['VRF — وحدة خارجية','ac'],['شيلر','chiller'],['فان كويل','ahu'],['AHU — وحدة مناولة هواء','ahu'],['شفاط / مروحة','fan'],
+  ['غسالة ملابس','washer'],['مجفف ملابس','dryer'],['غسالة ومجفف (ستاك)','washer'],['مكواة / كالندر','ironer'],['مكبس كي','ironer'],['أخرى','other']];
+const EQ_CATS={ac:'تكييف (سبليت/كاسيت/دولاب…)',chiller:'شيلر',ahu:'فان كويل / AHU',fan:'شفاطات / مراوح',washer:'غسالات',dryer:'مجففات',ironer:'مكاوي / كالندر',other:'معدات أخرى'};
+const CHK_DEF={ac:['تنظيف الفلاتر','تنظيف ملف المبخر (الداخلي)','تنظيف ملف المكثف (الخارجي)','تسليك خط الصرف','قياس ضغط الفريون','قياس أمبير الكمبروسر','فحص الكهرباء والتوصيلات','فحص المراوح والموتورات','قياس حرارة الهواء الخارج','فحص الريموت / الترموستات'],
+ chiller:['قياس ضغوط الفريون (سحب/طرد)','قياس أمبير الكمبروسرات','فحص مستوى وحالة الزيت','تنظيف ملفات المكثف','فحص الطلمبات والمحابس','قياس حرارة المياه دخول/خروج','فحص لوحة التحكم والكهرباء','فحص التسريبات'],
+ ahu:['تنظيف / تغيير الفلاتر','تنظيف الملف','تنظيف صينية وخط الصرف','فحص السيور والرولمان','فحص الموتور وقياس الأمبير','فحص المحابس والترموستات'],
+ fan:['تنظيف المروحة','فحص الموتور وقياس الأمبير','فحص السيور والرولمان','فحص الكهرباء'],
+ washer:['تنظيف فلتر الصرف','فحص خراطيم المياه والتسريبات','فحص جلبة الباب والقفل','فحص السيور والرولمان','فحص الموتور والإنفرتر','فحص محابس المياه','فحص التسخين','فحص مضخات الصابون','اختبار البرامج والتشغيل'],
+ dryer:['تنظيف فلتر الوبر','تنظيف مجرى الشفط (الداكت)','فحص السيور والرولمان','فحص التسخين / الحراق','فحص حساس الحرارة','فحص الباب والقفل','اختبار التشغيل'],
+ ironer:['تنظيف الأسطوانة وتشميعها','فحص الأحزمة والشرائط','فحص التسخين','فحص الشفط','فحص السلاسل والتشحيم','فحص طوارئ الأمان','اختبار التشغيل'],
+ other:['فحص عام','تنظيف','فحص الكهرباء','اختبار التشغيل']};
+const CHK_ST=[['','— لم يُفحص —'],['ok','✅ يعمل بكفاءة'],['warn','⚠️ يحتاج متابعة'],['down','⛔ عطلان']];
+const eqCat=t=>(EQ_TYPES.find(x=>x[0]===t)||[0,'other'])[1];
+const chkList=cat=>{const l=(db.settings.chk||{})[cat];return Array.isArray(l)&&l.length?l:CHK_DEF[cat]||CHK_DEF.other};
+const eqLocs=k=>[...new Set(((k&&k.equip)||[]).map(e=>(e.loc||'').trim()).filter(Boolean))];
+const eqFor=(k,loc)=>((k&&k.equip)||[]).filter(e=>!loc||(e.loc||'').trim()===loc);
+function eqUnits(list){const U=[];(list||[]).forEach(e=>{const n=Math.max(1,Math.min(200,Number(e.qty)||1));for(let i=0;i<n;i++)U.push({key:e.id+'#'+i,e,i,n})});return U}
+const eqNameH=(e,i,n)=>[(e.type||'جهاز')+(n>1?` (${i+1}/${n})`:''),e.brand,e.model,e.cap].filter(Boolean).map(x=>`<bdi>${esc(x)}</bdi>`).join(' — ');
+const eqName=(e,i,n)=>[e.type||'جهاز',n>1?`(${i+1}/${n})`:'',e.brand,e.model,e.cap].filter(Boolean).join(' — ').replace(/ — \(/,' (');
+const eqSub=e=>[e.place,e.sn?'S/N: '+e.sn:''].filter(Boolean).join(' • ');
+function eqEditor(list){const L=list&&list.length?list:[];return`<div class="small muted" style="margin-bottom:6px">اكتب كل نوع جهاز في سطر — لو عندك 5 سبليت زي بعض اكتب العدد 5. <b>الموقع</b> مهم لو العميل له أكتر من موقع (زي Office 115 و Office 116&117) — كل موقع هيطلع له أمر شغل منفصل.</div>
+  <div style="overflow-x:auto"><table class="eqt"><thead><tr><th style="min-width:110px">📍 الموقع</th><th style="min-width:110px">المكان (غرفة/دور)</th><th style="min-width:140px">النوع</th><th style="min-width:80px">الماركة</th><th style="min-width:90px">الموديل</th><th style="min-width:70px">القدرة</th><th style="min-width:90px">السيريال</th><th style="width:56px">العدد</th><th></th></tr></thead>
+  <tbody id="eq_rows">${L.map(eqRow).join('')}</tbody></table></div><datalist id="eq_locs"></datalist>
+  <div class="btns" style="margin-top:6px"><button type="button" class="btn" onclick="eqAdd()">➕ جهاز</button><button type="button" class="btn" onclick="eqAdd(1)">📋 تكرار آخر سطر</button></div>`}
+function eqRow(e={}){const o=EQ_TYPES.map(([t])=>`<option ${t===(e.type||'')?'selected':''}>${t}</option>`).join('');return`<tr data-id="${esc(e.id||uid())}">
+  <td><input class="e-loc" list="eq_locs" value="${esc(e.loc||'')}" placeholder="Office 115" onchange="eqLocList()"></td><td><input class="e-place" value="${esc(e.place||'')}" placeholder="غرفة الاجتماعات"></td>
+  <td><select class="e-type"><option value=""></option>${o}</select></td><td><input class="e-brand" value="${esc(e.brand||'')}" placeholder="Carrier"></td><td><input class="e-model" value="${esc(e.model||'')}" dir="ltr"></td>
+  <td><input class="e-cap" value="${esc(e.cap||'')}" placeholder="2.25 حصان"></td><td><input class="e-sn" value="${esc(e.sn||'')}" dir="ltr"></td><td><input class="e-qty" type="number" min="1" value="${esc(e.qty||1)}"></td>
+  <td><button type="button" class="btn sm danger" onclick="this.closest('tr').remove();eqLocList()">✕</button></td></tr>`}
+function eqAdd(dup){const tb=$('#eq_rows');const last=dup&&eqRead().slice(-1)[0];tb.insertAdjacentHTML('beforeend',eqRow(last?{...last,id:uid(),sn:''}:{loc:(eqRead().slice(-1)[0]||{}).loc||''}));eqLocList();tb.lastElementChild.querySelector(dup?'.e-place':'.e-loc').focus()}
+function eqLocList(){const d=$('#eq_locs');if(d)d.innerHTML=[...new Set(eqRead().map(e=>e.loc).filter(Boolean))].map(l=>`<option value="${esc(l)}">`).join('')}
+function eqRead(){return[...document.querySelectorAll('#eq_rows tr')].map(r=>{const g=c=>r.querySelector(c).value.trim();return{id:r.dataset.id,loc:g('.e-loc'),place:g('.e-place'),type:g('.e-type'),brand:g('.e-brand'),model:g('.e-model'),cap:g('.e-cap'),sn:g('.e-sn'),qty:Number(g('.e-qty'))||1}}).filter(e=>e.type||e.brand||e.model||e.place||e.loc)}
+// ✅ قائمة الفحص في الزيارة
+function chkBox(eq,checks,ro){const U=eqUnits(eq);if(!U.length)return'<div class="small muted" id="chk_box">مفيش معدات متسجلة في العقد — ضيفها من تعديل العقد (🧰 معدات العقد) وهتظهر هنا قائمة فحص لكل جهاز.</div>';
+  const byLoc={};U.forEach(u=>{(byLoc[u.e.loc||'']=byLoc[u.e.loc||'']||[]).push(u)});
+  return`<div id="chk_box">${!ro?`<div class="btns" style="margin-bottom:6px"><button type="button" class="btn sm" onclick="chkAll(1)">✓ علّم الكل</button><button type="button" class="btn sm" onclick="chkAll(0)">مسح الكل</button><span class="small muted" style="align-self:center">${U.length} جهاز</span></div>`:''}
+  ${Object.keys(byLoc).map(l=>(Object.keys(byLoc).length>1||l?`<div class="chk-loc">📍 ${esc(l||'بدون موقع')}</div>`:'')+byLoc[l].map(u=>{const c=(checks||{})[u.key]||{},L=chkList(eqCat(u.e.type)),dn=c.d||[];
+    return`<div class="chk-u ${c.s||''}" data-k="${esc(u.key)}"><div class="chk-h"><span>🔧 ${eqNameH(u.e,u.i,u.n)}${eqSub(u.e)?` <span class="small muted" style="font-weight:500">${esc(eqSub(u.e))}</span>`:''}</span>
+      <span style="display:flex;gap:6px;align-items:center">${!ro?`<button type="button" class="btn sm" onclick="chkUnit(this)">✓ الكل</button>`:''}<select class="c-s" ${ro?'disabled':''} onchange="this.closest('.chk-u').className='chk-u '+this.value" style="width:auto;padding:5px 8px">${CHK_ST.map(([v,t])=>`<option value="${v}" ${v===(c.s||'')?'selected':''}>${t}</option>`).join('')}</select></span></div>
+      <div class="chk-items">${L.map(t=>`<label><input type="checkbox" value="${esc(t)}" ${dn.includes(t)?'checked':''} ${ro?'disabled':''}>${esc(t)}</label>`).join('')}</div>
+      <input class="c-n" value="${esc(c.n||'')}" placeholder="ملاحظات على الجهاز (قراءات، أعطال، قطع محتاجة…)" ${ro?'disabled':''} style="margin-top:6px;font-size:13px;padding:6px 8px"></div>`}).join('')).join('')}</div>`}
+function chkUnit(b){const u=b.closest('.chk-u');u.querySelectorAll('.chk-items input').forEach(i=>i.checked=true);const s=u.querySelector('.c-s');if(!s.value){s.value='ok';u.className='chk-u ok'}}
+function chkAll(on){document.querySelectorAll('#chk_box .chk-u').forEach(u=>{u.querySelectorAll('.chk-items input').forEach(i=>i.checked=!!on);const s=u.querySelector('.c-s');if(on&&!s.value){s.value='ok';u.className='chk-u ok'}})}
+function chkRead(){const o={};document.querySelectorAll('#chk_box .chk-u').forEach(u=>{const d=[...u.querySelectorAll('.chk-items input:checked')].map(i=>i.value),s=u.querySelector('.c-s').value,n=u.querySelector('.c-n').value.trim();if(d.length||s||n)o[u.dataset.k]={d,s,n}});return o}
+function chkRefresh(){const k=byId('contracts',$('#f_contractId')?.value),lsel=$('#f_loc');if(lsel){const cur=lsel.value,L=eqLocs(k);lsel.innerHTML=`<option value="">${L.length?'كل المواقع':'—'}</option>`+L.map(l=>`<option ${l===cur?'selected':''}>${esc(l)}</option>`).join('')}
+  const box=$('#chk_box');if(!box)return;const keep=chkRead();box.outerHTML=chkBox(eqFor(k,lsel?lsel.value:''),keep)}
+// نسخة من معدات العقد جوه الزيارة (عشان الفني يشوفها — الفني مش بيقرا العقود)
+function eqSyncVisits(k){if(!k)return 0;let n=0;db.visits.filter(v=>v.contractId===k.id&&v.status!=='تمت'&&v.status!=='ملغاة').forEach(v=>{const eq=eqFor(k,v.loc||'');if(JSON.stringify(eq)!==JSON.stringify(v.eq||[])){v.eq=eq;put('visits',v);n++}});return n}
+// تقسيم الزيارات المجدولة حسب المواقع (أمر شغل منفصل لكل موقع)
+function eqSplitVisits(id,silent){const k=byId('contracts',id),L=eqLocs(k);if(!k||L.length<2)return 0;let made=0;
+  db.visits.filter(v=>v.contractId===k.id&&v.status==='مجدولة'&&!v.loc).forEach(v=>{v.loc=L[0];v.eq=eqFor(k,L[0]);put('visits',v);
+    L.slice(1).forEach(l=>{if(db.visits.some(x=>x.contractId===k.id&&x.loc===l&&x.status!=='ملغاة'&&(x.periodFrom||x.date)===(v.periodFrom||v.date)))return;
+      const nv={...v,id:uid(),createdAt:new Date().toISOString(),createdBy:ME.email,loc:l,eq:eqFor(k,l),signature:'',signedAt:'',signedName:'',techSignature:'',techSignedAt:'',attachments:[],checks:{},...childNo('visits',k.clientId)};db.visits.push(nv);put('visits',nv);made++})});
+  if(!silent)toast(made?`✅ اتعمل ${made} زيارة جديدة — كل موقع بأمر شغل منفصل`:'الزيارات متقسمة بالفعل');return made}
 const FREQ=[['1','شهري'],['2','كل شهرين'],['3','ربع سنوي (كل 3 شهور)'],['4','كل 4 شهور'],['6','نصف سنوي'],['12','سنوي']];
 const CONTRACT_KINDS=['عقد صيانة دورية','عقد خدمة','عقد توريد وتركيب','عقد تشغيل','أخرى'];
 const freqName=v=>(FREQ.find(f=>f[0]==String(v))||[0,'—'])[1];
@@ -493,19 +555,22 @@ const ENT={
   {k:'renewIncrease',l:'نسبة الزيادة عند التجديد %',t:'number',dep:['renewPricing','بزيادة نسبة على القيمة']},
   {k:'renewClause',l:'نص بند التجديد / الإنهاء كما في العقد',t:'textarea',full:1,ph:'انسخ هنا نص البند من العقد (مثال: البند الخامس)'},
   {k:'payment',l:'طريقة / مواعيد الدفع'},
-  {k:'units',l:'الأجهزة المشمولة بالعقد',t:'textarea',full:1,ph:'مثال: 12 سبليت 2.25 حصان + 3 دولاب 5 حصان'},
+  {k:'equip',l:'🧰 معدات العقد (لقائمة الفحص في أمر الشغل)',t:'equip',full:1},
+  {k:'units',l:'ملاحظات عن الأجهزة (نص حر — اختياري)',t:'textarea',full:1,ph:'مثال: 12 سبليت 2.25 حصان + 3 دولاب 5 حصان'},
   {k:'attachment',l:'📎 ملف العقد الموقّع (PDF أو صورة — حتى 10 ميجا)',t:'file',full:1},
   {k:'notes',l:'ملاحظات',t:'textarea',full:1}],
   defaults:()=>({kind:'عقد صيانة دورية',start:today(),end:addDays(addMonths(today(),12),-1),frequency:'1',status:'ساري',spareParts:'غير شامل قطع غيار',autoRenew:'no',renewMonths:12,noticeUnit:'شهر',renewPricing:'بنفس الأسعار والشروط'})},
  visits:{one:'زيارة صيانة',fields:[
   {k:'clientId',l:'العميل',t:'client',req:1,full:1},
   {k:'contractId',l:'العقد (اختياري)',t:'contract'},
+  {k:'loc',l:'📍 الموقع (لو العميل له أكتر من موقع)',t:'vloc'},
   {k:'periodFrom',l:'📅 الزيارة عن الفترة (للعقد)',t:'period'},
   {k:'type',l:'نوع الزيارة',t:'select',opts:['دورية','طارئة / عطل','معاينة','تركيب','متابعة']},
   {k:'date',l:'التاريخ',t:'date',req:1},
   {k:'time',l:'الوقت',t:'time'},
   {k:'techId',l:'الفني',t:'tech'},
   {k:'status',l:'الحالة',t:'select',opts:['مجدولة','تمت','مؤجلة','ملغاة']},
+  {k:'checks',l:'✅ قائمة فحص المعدات',t:'checklist',full:1},
   {k:'work',l:'الأعمال المنفذة / تقرير الفني',t:'textarea',full:1},
   {k:'parts',l:'قطع الغيار / الخامات المستخدمة',t:'textarea',full:1},
   {k:'attachments',l:'📷 أمر الشغل / تقرير الزيارة (اختياري)',t:'files',full:1},
@@ -646,6 +711,9 @@ function openForm(key,id,defaults={}){
         ${(o.files||[]).map(a=>`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(a.name)}</b> <span class="muted small">(${fsize(a.size)})</span> <button type="button" class="btn sm" onclick="openFile('${a.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" class="ob_rm" data-k="${k}" value="${a.id}" style="width:auto"> حذف</label></div>`).join('')}
         <div class="btns"><label class="btn primary" style="cursor:pointer">📷 تصوير الإيصال<input id="ob_${k}_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="oblPicked('${k}')"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف<input id="ob_${k}_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="oblPicked('${k}')"></label></div><div id="ob_${k}_picked" class="small muted" style="margin-top:4px"></div></div>
       </div></div></div>`}).join('');
+    else if(f.t==='equip')input=eqEditor(v||[]);
+    else if(f.t==='vloc'){const k=byId('contracts',obj.contractId),L=k?eqLocs(k):(obj.loc?[obj.loc]:[]);input=`<select id="${idA}" ${dis}><option value="">${L.length?'كل المواقع':'—'}</option>${L.concat(obj.loc&&!L.includes(obj.loc)?[obj.loc]:[]).map(l=>`<option ${l===obj.loc?'selected':''}>${esc(l)}</option>`).join('')}</select>`}
+    else if(f.t==='checklist'){const k=!isTech()&&byId('contracts',obj.contractId);input=chkBox(k?eqFor(k,obj.loc||''):(obj.eq||[]),v||{},false)}
     else if(f.t==='party')input=partyPicker(idA,obj.clientId||(obj.leadId?'L:'+obj.leadId:''));
     else if(f.t==='qitems')input=qiEditor(v||[]);
     else if(f.t==='qterm'){const L=qtList(f.list),cust=v&&!L.includes(v);input=`<select onchange="const i=this.nextElementSibling;if(this.value==='__c'){i.style.display='';i.value='';i.focus()}else{i.style.display='none';i.value=this.value}">${L.map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(o)}</option>`).join('')}<option value="__c" ${cust?'selected':''}>✏️ أخرى — اكتب بنفسك…</option></select><input id="${idA}" value="${esc(v||'')}" style="margin-top:6px;${cust?'':'display:none'}" placeholder="اكتب الشرط">`}
@@ -669,6 +737,8 @@ function openForm(key,id,defaults={}){
   const cs=$('#f_clientId');
   if(cs)cs.onchange=()=>{E.fields.filter(f=>f.t==='contract'||f.t==='job').forEach(f=>{const s=$('#f_'+f.k);s.innerHTML=optsHtml(f,'',cs.value)});const pf=$('#f_periodFrom');if(pf&&pf.tagName==='SELECT')pf.innerHTML='<option value="">اختر العقد أولاً</option>'};
   if(key==='quotes'&&cs)cs.addEventListener('change',()=>{const v=cs.value,P=v.startsWith('L:')?qParty({leadId:v.slice(2)}):cl(v)||{},cn=$('#f_contactName');if(cn&&!cn.value&&P.contact)cn.value=P.contact});
+  if(key==='contracts')setTimeout(eqLocList,0);
+  if(key==='visits'&&!isTech()){$('#f_contractId')?.addEventListener('change',chkRefresh);$('#f_loc')?.addEventListener('change',chkRefresh);cs&&cs.addEventListener('change',()=>setTimeout(chkRefresh,0))}
   const kc=$('#f_contractId'),pf0=$('#f_periodFrom');
   if(kc&&pf0&&pf0.tagName==='SELECT'){const rf=()=>{const cur=pf0.value.split('|')[0];pf0.innerHTML=periodOpts(kc.value,cur,$('#f_date')?.value)||'<option value="">— بدون عقد —</option>'};kc.addEventListener('change',rf);$('#f_date')?.addEventListener('change',rf)}
   $('#mForm').onsubmit=e=>{e.preventDefault();submitForm()};
@@ -711,10 +781,13 @@ function fieldRO(key,k){if(!isTech())return false;if(key==='logs'&&k==='techId')
 function submitForm(){
   const{key,id}=formCtx;const E=ENT[key];const data={};
   if(key==='quotes'&&$('#qi_rows')){data.items=qiRead();if(data.items.length&&$('#f_amount'))$('#f_amount').value=Math.round(qiTotal(data.items)*100)/100}const newSig=formCtx.sig||null,newTSig=formCtx.tsig||null;
-  for(const f of E.fields){const el=$('#f_'+f.k);if(!el||fieldRO(key,f.k)||f.t==='file'||f.t==='files'||f.t==='oblig'||f.t==='signature'||f.t==='period'||f.t==='qitems')continue;
+  for(const f of E.fields){const el=$('#f_'+f.k);if(!el||fieldRO(key,f.k)||f.t==='file'||f.t==='files'||f.t==='oblig'||f.t==='signature'||f.t==='period'||f.t==='qitems'||f.t==='equip'||f.t==='checklist')continue;
     let v=el.value.trim();if(f.t==='number'&&v!=='')v=Number(v);if(f.t==='email')v=v.toLowerCase();data[f.k]=v;
     if(f.req&&(v===''||v==null)){toast('برجاء إدخال: '+f.l);el.focus();return}}
   if(isTech()&&key==='logs')data.techId=ME.techId;
+  if(key==='contracts'&&$('#eq_rows'))data.equip=eqRead();
+  if(key==='visits'&&$('#chk_box')&&!fieldRO(key,'checks'))data.checks=chkRead();
+  if(key==='visits'&&!isTech()){const k=byId('contracts',data.contractId);data.eq=k?eqFor(k,data.loc||''):[]}
   if(key==='quotes'){const v=String(data.clientId||'');if(v.startsWith('L:')){data.leadId=v.slice(2);data.clientId=''}else data.leadId=''}
   if(['visits','jobs','logs'].includes(key)&&$('#f_extTech')){
     if(data.techId===EXT){const n=$('#f_extTech').value.trim();if(!n){toast('اكتب اسم الفني الخارجي');$('#f_extTech').focus();return}data.techId='';data.extTech=n;data.extPhone=$('#f_extPhone').value.trim()}
@@ -808,6 +881,7 @@ function submitForm(){
   }
   closeModal();toast(key==='clients'&&isNew?`تم حفظ العميل برقم ${obj.ref}`:'تم الحفظ');
   if(key==='contracts'&&isNew&&confirm('هل تريد إنشاء جدول زيارات الصيانة لهذا العقد تلقائياً؟'))genVisits(obj.id,true);
+  if(key==='contracts'){const L=eqLocs(obj);if(L.length>1&&db.visits.some(v=>v.contractId===obj.id&&v.status==='مجدولة'&&!v.loc)&&confirm(`العقد ده فيه ${L.length} مواقع (${L.join(' / ')}).\nتحب تقسّم الزيارات المجدولة بحيث كل موقع ياخد أمر شغل منفصل؟`))eqSplitVisits(obj.id);eqSyncVisits(obj)}
   render();
 }
 function del(key,id){
@@ -850,9 +924,10 @@ function periodOpts(contractId,val,date){const c=byId('contracts',contractId);co
 function genVisits(contractId,silent){
   const c=byId('contracts',contractId);if(!c)return;const step=Number(c.frequency)||1;let made=0;
   for(let k=0;;k++){const d=addMonths(c.start,k*step);if(d>currentEnd(c))break;
-    if(db.visits.some(v=>v.contractId===c.id&&v.status!=='ملغاة'&&(v.date===d||(visitPeriod(v)||{}).from===d)))continue;
-    const v={id:uid(),createdAt:new Date().toISOString(),createdBy:ME.email,clientId:c.clientId,contractId:c.id,type:'دورية',date:d,time:'',techId:'',status:'مجدولة',work:'',parts:'',notes:'',periodFrom:d,periodTo:addDays(addMonths(c.start,(k+1)*step),-1),...childNo('visits',c.clientId)};
-    db.visits.push(v);put('visits',v);made++}
+    const LS=eqLocs(c);for(const loc of(LS.length>1?LS:[''])){
+    if(db.visits.some(v=>v.contractId===c.id&&v.status!=='ملغاة'&&(!loc||!v.loc||v.loc===loc)&&(v.date===d||(visitPeriod(v)||{}).from===d)))continue;
+    const v={id:uid(),createdAt:new Date().toISOString(),createdBy:ME.email,clientId:c.clientId,contractId:c.id,type:'دورية',date:d,time:'',techId:'',status:'مجدولة',work:'',parts:'',notes:'',periodFrom:d,periodTo:addDays(addMonths(c.start,(k+1)*step),-1),loc,eq:eqFor(c,loc),...childNo('visits',c.clientId)};
+    db.visits.push(v);put('visits',v);made++}}
   toast(made?`تم إنشاء ${made} زيارة مجدولة`:'جدول الزيارات موجود بالفعل');if(!silent)render();
 }
 function quickDone(id){openForm('visits',id,{status:'تمت'})}
@@ -909,7 +984,7 @@ const COLS={
   {h:'الحالة',v:r=>`${badge(r.payStatus)}${r.paidDate?`<br><span class="small muted">${fmt(r.paidDate)}${r.method?' · '+esc(r.method):''}</span>`:''}`},
   {h:'',v:r=>act('invoices',r.id,r.payStatus!=='مدفوعة'?`<button class="btn sm primary" onclick="markPaid('${r.id}')">✓ تم الدفع</button>`:'')}],
  visits:(withClient=true)=>[
-  {h:'رقم الزيارة',s:r=>r.no,v:r=>`<span class="ref">${esc(r.no)}</span>`},
+  {h:'رقم الزيارة',s:r=>r.no,v:r=>`<span class="ref">${esc(r.no)}</span>${r.loc?`<br><span class="badge" style="background:#eef3ff;color:var(--navy)">📍 ${esc(r.loc)}</span>`:''}`},
   {h:'التاريخ',cls:'nowrap',s:r=>(r.date||'')+(r.time||''),v:r=>{const p=visitPeriod(r);return`${fmt(r.date)} <span class="muted small">${dayName(r.date)}</span>${r.time?` <span class="small">${esc(r.time)}</span>`:''}${p?`<br><span class="small" style="color:var(--navy)">📅 عن الفترة ${periodTxt(p)}</span>`:''}`}},
   ...(withClient?[{h:'العميل',v:r=>clLink(r.clientId)}]:[]),
   {h:'النوع',v:r=>esc(r.type)},{h:'الفني',s:r=>techText(r),v:r=>techLabel(r)},
@@ -1858,19 +1933,25 @@ function sigSave(){
 }
 
 /* ===== visit report (maintenance order) ===== */
+function chkReport(eq,checks){const U=eqUnits(eq),cnt={ok:0,warn:0,down:0};U.forEach(u=>{const s=(checks[u.key]||{}).s;if(cnt[s]!=null)cnt[s]++});
+  return`<div class="rep-sec">✅ قائمة فحص المعدات — Equipment Checklist <span class="small" style="font-weight:600;color:#555">(${U.length} جهاز${cnt.ok?` • يعمل: ${cnt.ok}`:''}${cnt.warn?` • متابعة: ${cnt.warn}`:''}${cnt.down?` • عطلان: ${cnt.down}`:''})</span></div>
+  ${U.map((u,ix)=>{const c=checks[u.key]||{},dn=c.d||[],st=CHK_ST.find(x=>x[0]===c.s);
+    return`<div class="chk-r"><div class="hd"><span>${ix+1}. ${eqNameH(u.e,u.i,u.n)}${eqSub(u.e)?` <span style="font-weight:500;color:#555">— ${esc(eqSub(u.e))}</span>`:''}</span><span class="st">${c.s?st[1]:'الحالة: ☐ يعمل ☐ متابعة ☐ عطلان'}</span></div>
+      <div>${chkList(eqCat(u.e.type)).map(t=>`<span class="it">${dn.includes(t)?'☑':'☐'} ${esc(t)}</span>`).join('')}</div>${c.n?`<div style="margin-top:2px">📝 ${esc(c.n)}</div>`:''}</div>`}).join('')}`}
 function visitReportHTML(v){
   const c=cl(v.clientId)||{},k=byId('contracts',v.contractId),t=tech(v.techId),box=(lbl,txt,mh)=>`<div class="rep-sec">${lbl}</div><div class="box" style="min-height:${mh||60}px">${esc(txt||'')}</div>`;
   return`<div class="rep" id="repDoc"><div class="rep-head"><img src="${LOGO}"><div style="text-align:left;font-size:12.5px;line-height:1.7"><bdi dir="ltr">${esc(db.settings.companyEn||'Delta Trading Co.')}</bdi><br><span dir="ltr">${esc(db.settings.email)}</span>${db.settings.phone?'<br><span dir="ltr">'+esc(db.settings.phone)+'</span>':''}</div></div>
-  <h2>تقرير زيارة صيانة<br><span style="font-size:13px;color:#666;font-weight:600">Maintenance Visit Report</span></h2>
+  <h2>${v.status==='تمت'?'تقرير زيارة صيانة':'أمر شغل — زيارة صيانة'}<br><span style="font-size:13px;color:#666;font-weight:600">${v.status==='تمت'?'Maintenance Visit Report':'Maintenance Job Order'}</span>${v.loc?`<br><span class="chk-loc" style="font-size:15px">📍 ${esc(v.loc)}</span>`:''}</h2>
   ${(()=>{const p=visitPeriod(v),ps=k?contractPeriods(k):[],pi=p?ps.findIndex(x=>x.from===p.from):-1;
     return`<div class="rep-no"><span class="ref">${esc(v.no)}</span>${pi>=0?` — الزيارة رقم <b>${pi+1}</b> من <b>${ps.length}</b>`:v.n?` — الزيارة رقم <b>${v.n}</b>`:''}${p?` — عن الفترة من <b>${fmt(p.from)}</b> إلى <b>${fmt(p.to)}</b>`:''}</div>`})()}
   <table class="rep-t"><tr><th>رقم الزيارة</th><td class="ref">${esc(v.no)}</td><th>التاريخ</th><td>${dayName(v.date)} ${fmt(v.date)}${v.time?' — '+esc(v.time):''}</td></tr>
   ${visitPeriod(v)?`<tr><th>عن الفترة</th><td colspan="3"><b>من ${fmt(visitPeriod(v).from)} إلى ${fmt(visitPeriod(v).to)}</b></td></tr>`:''}
   <tr><th>العميل</th><td>${esc(c.name||'')}</td><th>كود العميل</th><td class="ref">${esc(c.ref||'')}</td></tr>
+  ${v.loc?`<tr><th>الموقع</th><td colspan="3"><b>📍 ${esc(v.loc)}</b></td></tr>`:''}
   <tr><th>العنوان</th><td>${esc(c.address||c.area||'')}</td><th>المسؤول</th><td>${esc(c.contact||'')}${c.phone?' — <span dir="ltr">'+esc(c.phone)+'</span>':''}</td></tr>
   <tr><th>العقد</th><td>${k?`<span class="ref">${esc(k.no)}</span> ${esc(k.title)}`:(v.contractId?'—':'بدون عقد')}</td><th>نوع الزيارة</th><td>${esc(v.type||'')}</td></tr>
   <tr><th>الفني</th><td>${v.extTech?esc(v.extTech)+' (فني خارجي)'+(v.extPhone?' — <span dir="ltr">'+esc(v.extPhone)+'</span>':''):t?esc(t.name):'—'}</td><th>الحالة</th><td>${esc(v.status||'')}</td></tr></table>
-  ${k&&k.units?box('الأجهزة المشمولة بالعقد',k.units,36):''}
+  ${(()=>{const eq=(v.eq&&v.eq.length?v.eq:(k&&!isTech()?eqFor(k,v.loc||''):[]));return eq.length?chkReport(eq,v.checks||{}):(k&&k.units?box('الأجهزة المشمولة بالعقد',k.units,36):'')})()}
   ${box('الأعمال المنفذة',v.work,90)}${box('قطع الغيار / الخامات المستخدمة',v.parts,45)}${box('ملاحظات وتوصيات',v.notes,45)}
   ${(v.attachments||[]).length?`<div class="small" style="margin:-4px 0 10px">📎 مرفق: ${v.attachments.length} صورة/ملف (أمر الشغل)</div>`:''}
   <div class="sign2"><div class="sigcol"><div class="rep-sec">توقيع العميل</div><div class="sigbox">${v.signature?`<img src="${v.signature}" alt="إمضاء العميل">`:''}</div>
@@ -2153,11 +2234,12 @@ async function reportPdf(mode){
     else{
     const wrap=document.createElement('div');wrap.style.cssText=`position:fixed;top:0;left:-12000px;width:794px;padding:26px 30px;background:#fff;direction:rtl;z-index:-1`;
     wrap.innerHTML=$('#repDoc').outerHTML;wrap.firstElementChild.removeAttribute('id');document.body.appendChild(wrap);
+    const wt=wrap.getBoundingClientRect().top,brk=[...wrap.querySelectorAll('.chk-r,.rep-sec,.box,.rep-t,.sign2,.small')].map(e=>e.getBoundingClientRect().top-wt).filter(x=>x>0),wh=wrap.offsetHeight;
     let cnv;try{cnv=await html2canvas(wrap,{scale:2,backgroundColor:'#ffffff',useCORS:true,windowWidth:1100})}finally{wrap.remove()}
     const m=8,iw=W-2*m,ih=cnv.height*iw/cnv.width,img=cnv.toDataURL('image/jpeg',0.92);
     if(ih<=H-2*m)pdf.addImage(img,'JPEG',m,m,iw,ih);
     else if(ih<=(H-2*m)*1.3){const fh=H-2*m,fw=iw*fh/ih;pdf.addImage(img,'JPEG',(W-fw)/2,m,fw,fh)}
-    else{const ph=(H-2*m)*cnv.width/iw;for(let y=0,pg=0;y<cnv.height;y+=ph,pg++){const part=document.createElement('canvas');part.width=cnv.width;part.height=Math.min(ph,cnv.height-y);part.getContext('2d').drawImage(cnv,0,y,cnv.width,part.height,0,0,cnv.width,part.height);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*iw/cnv.width)}}}
+    else{const ph=(H-2*m)*cnv.width/iw,sc=cnv.height/wh,B=brk.map(x=>x*sc).sort((a,b)=>a-b);for(let y=0,pg=0,step=ph;y<cnv.height;y+=step,pg++){let end=y+ph;if(end<cnv.height){const cand=B.filter(b=>b>y+ph*0.55&&b<=end);if(cand.length)end=cand[cand.length-1]-4}step=Math.min(end,cnv.height)-y;const part=document.createElement('canvas');part.width=cnv.width;part.height=step;part.getContext('2d').drawImage(cnv,0,y,cnv.width,part.height,0,0,cnv.width,part.height);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,part.height*iw/cnv.width)}}}
     const name=q?`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.pdf`:`تقرير زيارة ${v.no.replace(/\//g,'-')}.pdf`,blob=pdf.output('blob'),latin=(c.name||'').match(/[A-Za-z][A-Za-z0-9 .&'-]*/g),
       // اسم إنجليزي للملف اللي بيتبعت على واتساب — ويندوز/واتساب بيبوّظوا الأسماء العربي في المشاركة
       enCl=(c.nameEn||'').trim()||(latin?latin.join(' ').replace(/\s+/g,' ').trim():'')||arLatin(c.name||''),
