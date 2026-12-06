@@ -558,6 +558,7 @@ const ENT={
   {k:'equip',l:'🧰 معدات العقد (لقائمة الفحص في أمر الشغل)',t:'equip',full:1},
   {k:'units',l:'ملاحظات عن الأجهزة (نص حر — اختياري)',t:'textarea',full:1,ph:'مثال: 12 سبليت 2.25 حصان + 3 دولاب 5 حصان'},
   {k:'attachment',l:'📎 ملف العقد الموقّع (PDF أو صورة — حتى 10 ميجا)',t:'file',full:1},
+  {k:'attachments',l:'📐 ملفات إضافية — رسومات / صور / مستندات (اختياري — تقدر ترفع أكتر من ملف)',t:'files',full:1},
   {k:'notes',l:'ملاحظات',t:'textarea',full:1}],
   defaults:()=>({kind:'عقد صيانة دورية',start:today(),end:addDays(addMonths(today(),12),-1),frequency:'1',status:'ساري',spareParts:'غير شامل قطع غيار',autoRenew:'no',renewMonths:12,noticeUnit:'شهر',renewPricing:'بنفس الأسعار والشروط'})},
  visits:{one:'زيارة صيانة',fields:[
@@ -718,7 +719,7 @@ function openForm(key,id,defaults={}){
     else if(f.t==='qitems')input=qiEditor(v||[]);
     else if(f.t==='qterm'){const L=qtList(f.list),cust=v&&!L.includes(v);input=`<select onchange="const i=this.nextElementSibling;if(this.value==='__c'){i.style.display='';i.value='';i.focus()}else{i.style.display='none';i.value=this.value}">${L.map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(o)}</option>`).join('')}<option value="__c" ${cust?'selected':''}>✏️ أخرى — اكتب بنفسك…</option></select><input id="${idA}" value="${esc(v||'')}" style="margin-top:6px;${cust?'':'display:none'}" placeholder="اكتب الشرط">`}
     else if(f.t==='files')input=`${(v||[]).map(a=>`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(a.name)}</b> <span class="muted small">(${fsize(a.size)})</span> <button type="button" class="btn sm" onclick="openFile('${a.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" class="f_rm" value="${a.id}" style="width:auto"> حذف</label></div>`).join('')}
-      <div class="btns"><label class="btn primary" style="cursor:pointer">📷 ${({invoices:'تصوير الفاتورة',quotes:'تصوير العرض',letters:'تصوير الخطاب',jobs:'تصوير أمر الشغل',visits:'تصوير تقرير الزيارة'})[key]||'تصوير بالكاميرا'}<input id="f_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="pickedFiles()"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف / صورة<input id="f_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="pickedFiles()"></label></div><div id="f_picked" class="small muted" style="margin-top:6px"></div>`;
+      <div class="btns"><label class="btn primary" style="cursor:pointer">📷 ${({invoices:'تصوير الفاتورة',quotes:'تصوير العرض',letters:'تصوير الخطاب',jobs:'تصوير أمر الشغل',visits:'تصوير تقرير الزيارة',contracts:'تصوير صور / رسومات'})[key]||'تصوير بالكاميرا'}<input id="f_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="pickedFiles()"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف / صورة<input id="f_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="pickedFiles()"></label></div><div id="f_picked" class="small muted" style="margin-top:6px"></div>`;
     else if(f.t==='file')input=`${v&&v.id?`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(v.name)}</b> <span class="muted small">(${fsize(v.size)})</span> <button type="button" class="btn sm" onclick="openFile('${v.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" id="f_attach_rm" style="width:auto"> حذف الملف</label></div><div class="small muted">أو اختر ملفاً جديداً لاستبداله:</div>`:''}<input id="${idA}" type="file" accept="application/pdf,image/*">`;
     else if(f.t==='tech'&&f.k==='techId'&&!isTech()){const ev=obj.extTech?EXT:v;input=`<select id="${idA}" ${dis} onchange="document.getElementById('extBox').style.display=this.value==='${EXT}'?'':'none'">${optsHtml(f,ev,obj.clientId)}</select>
       <div id="extBox" style="margin-top:6px;${obj.extTech?'':'display:none'}"><input id="f_extTech" value="${esc(obj.extTech||'')}" placeholder="اسم الفني الخارجي"><input id="f_extPhone" value="${esc(obj.extPhone||'')}" placeholder="موبايل الفني (اختياري)" dir="ltr" style="margin-top:6px"></div>`}
@@ -890,7 +891,7 @@ function del(key,id){
     const rel=['contracts','visits','jobs','logs','invoices','letters','quotes'].reduce((s,k)=>s+db[k].filter(x=>x.clientId===id).length,0);
     if(!confirm(`حذف العميل "${o.name}" (${o.ref})؟`+(rel?`\nسيتم حذف ${rel} سجل مرتبط به (عقود/زيارات/أعمال).`:'')))return;
     db.contracts.filter(x=>x.clientId===id&&x.attachment).forEach(x=>Files.del(x.attachment.id));
-    [...db.jobs,...db.visits].filter(x=>x.clientId===id).forEach(x=>(x.attachments||[]).forEach(a=>Files.del(a.id)));
+    [...db.jobs,...db.visits,...db.contracts].filter(x=>x.clientId===id).forEach(x=>(x.attachments||[]).forEach(a=>Files.del(a.id)));
     db.invoices.filter(x=>x.clientId===id).forEach(r=>{(r.attachments||[]).forEach(a=>Files.del(a.id));oblOn(r).forEach(k=>(r.oblig[k].files||[]).forEach(a=>Files.del(a.id)))});
     (db.quotes||[]).filter(x=>x.clientId===id).forEach(x=>(x.attachments||[]).forEach(a=>Files.del(a.id)));
     (db.letters||[]).filter(x=>x.clientId===id).forEach(x=>(x.attachments||[]).forEach(a=>Files.del(a.id)));
@@ -902,7 +903,7 @@ function del(key,id){
     vs.forEach(v=>drop('visits',v.id));if(o.attachment)Files.del(o.attachment.id);
     db.visits=db.visits.filter(v=>!(v.contractId===id&&v.status==='مجدولة'));db.visits.forEach(v=>{if(v.contractId===id){v.contractId='';put('visits',v)}});}
   else if(!confirm('تأكيد الحذف؟'))return;
-  if(key==='jobs'||key==='visits')(o.attachments||[]).forEach(a=>Files.del(a.id));
+  if(key==='jobs'||key==='visits'||key==='contracts')(o.attachments||[]).forEach(a=>Files.del(a.id));
   if(key==='jobs'&&(db.jobPrices||[]).some(x=>x.id===id)){db.jobPrices=db.jobPrices.filter(x=>x.id!==id);drop('jobPrices',id)}
   if(key==='letters'||key==='quotes')(o.attachments||[]).forEach(a=>Files.del(a.id));
   if(key==='invoices'){(o.attachments||[]).forEach(a=>Files.del(a.id));oblOn(o).forEach(k=>(o.oblig[k].files||[]).forEach(a=>Files.del(a.id)))}
@@ -1000,7 +1001,7 @@ const COLS={
   {h:'الزيارات',s:r=>Number(r.frequency)||0,v:r=>{const vs=db.visits.filter(v=>v.contractId===r.id);return`${freqName(r.frequency)}<br><span class="small muted">تمت ${vs.filter(v=>v.status==='تمت').length} من ${vs.length}</span>`}},
   {h:'القيمة',cls:'nowrap',s:r=>r.value===''||r.value==null?'':Number(r.value),v:r=>money(r.value)},
   {h:'الحالة',v:r=>badge(contractStatus(r))},
-  {h:'',v:r=>act('contracts',r.id,`${r.attachment?`<button class="btn att" onclick="openFile('${r.attachment.id}')" title="${esc(r.attachment.name)}">📎 العقد</button>`:`<button class="btn sm" onclick="openForm('contracts','${r.id}')" title="رفع ملف العقد">⬆️ رفع العقد</button>`}<button class="btn sm" onclick="genVisits('${r.id}')" title="إنشاء جدول الزيارات">📅 جدولة</button>`)}],
+  {h:'',v:r=>act('contracts',r.id,`${(r.attachments||[]).map((a,i)=>`<button class="btn att" onclick="openFile('${a.id}')" title="${esc(a.name)}">${/pdf/i.test(a.type||a.name)?'📐':'🖼️'} ${r.attachments.length>1?i+1:'ملف'}</button>`).join('')}${r.attachment?`<button class="btn att" onclick="openFile('${r.attachment.id}')" title="${esc(r.attachment.name)}">📎 العقد</button>`:`<button class="btn sm" onclick="openForm('contracts','${r.id}')" title="رفع ملف العقد">⬆️ رفع العقد</button>`}<button class="btn sm" onclick="genVisits('${r.id}')" title="إنشاء جدول الزيارات">📅 جدولة</button>`)}],
  jobs:(withClient=true)=>[
   {h:'رقم العمل',v:r=>`<span class="ref">${esc(r.no)}</span>`},
   ...(withClient?[{h:'العميل',v:r=>clLink(r.clientId)}]:[]),
@@ -2400,7 +2401,7 @@ function saveManagers(){
 }
 function download(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 async function exportJSON(){toast('جاري تجهيز النسخة الاحتياطية...');db.settings.lastBackup=today();putSettings();const{users,...data}=db;
-  data.files=[];const all=[...(db.hr||[]).flatMap(h=>(h.docs||[]).map(d=>({...d,type:d.fileType||'',kind:'hr',owner:h.id}))),...db.contracts.filter(c=>c.attachment).map(c=>({...c.attachment,kind:'contract'})),...[...db.jobs,...db.visits].flatMap(j=>(j.attachments||[]).map(a=>({...a,kind:'job'}))),...db.invoices.flatMap(r=>[...(r.attachments||[]),...oblOn(r).flatMap(k=>r.oblig[k].files||[])].map(a=>({...a,kind:'invoice'}))),...[...(db.letters||[]),...(db.quotes||[])].flatMap(l=>(l.attachments||[]).map(a=>({...a,kind:'invoice'})))];
+  data.files=[];const all=[...(db.hr||[]).flatMap(h=>(h.docs||[]).map(d=>({...d,type:d.fileType||'',kind:'hr',owner:h.id}))),...db.contracts.filter(c=>c.attachment).map(c=>({...c.attachment,kind:'contract'})),...db.contracts.flatMap(c=>(c.attachments||[]).map(a=>({...a,kind:'contract'}))),...[...db.jobs,...db.visits].flatMap(j=>(j.attachments||[]).map(a=>({...a,kind:'job'}))),...db.invoices.flatMap(r=>[...(r.attachments||[]),...oblOn(r).flatMap(k=>r.oblig[k].files||[])].map(a=>({...a,kind:'invoice'}))),...[...(db.letters||[]),...(db.quotes||[])].flatMap(l=>(l.attachments||[]).map(a=>({...a,kind:'invoice'})))];
   for(const a of all){try{const b=await Files.get(a.id);if(b)data.files.push({id:a.id,name:a.name,type:a.type||b.type,kind:a.kind,owner:a.owner||'',data:await blobToB64(b)})}catch(e){console.error(e)}}
   download(`delta-backup-${today()}.json`,JSON.stringify(data),'application/json');toast('تم تنزيل النسخة الاحتياطية');if(location.hash.includes('settings')||location.hash.includes('dashboard')||!location.hash)render()}
 function mailBackup(){location.href=`mailto:${db.settings.email}?subject=${encodeURIComponent('نسخة احتياطية - Delta Trading Co. '+fmt(today()))}&body=${encodeURIComponent('أرفق ملف النسخة الاحتياطية (delta-backup-'+today()+'.json) بعد تنزيله من صفحة الإعدادات.')}`}
@@ -2530,7 +2531,7 @@ async function uploadOblig(obj,k,files){
 }
 async function uploadMany(key,obj,files){
   toast(`جاري رفع ${files.length} ملف...`);let ok=0;
-  for(const f0 of files){try{const f=await shrink(f0);const fid=uid();await Files.put(fid,f,(key==='invoices'||key==='letters'||key==='quotes')?'invoice':'job');
+  for(const f0 of files){try{const f=await shrink(f0);const fid=uid();await Files.put(fid,f,key==='contracts'?'contract':(key==='invoices'||key==='letters'||key==='quotes')?'invoice':'job');
     obj.attachments=[...(obj.attachments||[]),{id:fid,name:f.name,type:f.type||'image/jpeg',size:f.size,uploadedAt:new Date().toISOString(),uploadedBy:ME.email}];put(key,obj);ok++}catch(e){console.error(e)}}
   toast(ok===files.length?(files.length>1?'تم رفع الملفات ✅':key==='letters'?'تم رفع نسخة الخطاب ✅':key==='quotes'?'تم رفع ملف العرض ✅':key==='invoices'?'تم رفع نسخة الفاتورة ✅':'تم رفع أمر الشغل ✅'):`تم رفع ${ok} من ${files.length} — حاول مرة أخرى للباقي`);render();
 }
