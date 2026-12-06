@@ -465,18 +465,25 @@ const CHK_DEF={ac:['تنظيف الفلاتر','تنظيف ملف المبخر (
 const CHK_ST=[['','— لم يُفحص —'],['ok','✅ يعمل بكفاءة'],['warn','⚠️ يحتاج متابعة'],['down','⛔ عطلان']];
 const eqCat=t=>(EQ_TYPES.find(x=>x[0]===t)||[0,'other'])[1];
 const chkList=cat=>{const l=(db.settings.chk||{})[cat];return Array.isArray(l)&&l.length?l:CHK_DEF[cat]||CHK_DEF.other};
-const eqLocs=k=>[...new Set(((k&&k.equip)||[]).map(e=>(e.loc||'').trim()).filter(Boolean))];
+const eqLocs=k=>{const u=[...new Set(((k&&k.equip)||[]).map(e=>(e.loc||'').trim()).filter(Boolean))],o=(k&&k.locs)||[];return[...o.filter(l=>u.includes(l)),...u.filter(l=>!o.includes(l))]};
+let LOCS=[];
+function locsBox(){return`<div id="locs_box" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${LOCS.map((l,i)=>`<span class="badge" style="background:var(--navy);color:#fff;font-size:13px;padding:6px 10px">📍 ${esc(l)} <a href="javascript:void 0" onclick="locDel(${i})" style="color:#fff;margin-inline-start:6px">✕</a></span>`).join('')||'<span class="small muted">مفيش مواقع — لو العميل له موقع واحد سيبها فاضية</span>'}</div>`}
+function locsEditor(){return`${locsBox()}<div style="display:flex;gap:6px"><input id="loc_new" placeholder="مثال: Office 115" onkeydown="if(event.key==='Enter'){event.preventDefault();locAdd()}"><button type="button" class="btn" onclick="locAdd()">➕ إضافة موقع</button></div>`}
+function locAdd(){const i=$('#loc_new'),v=i.value.trim();if(!v)return;if(!LOCS.includes(v))LOCS.push(v);i.value='';locsSync()}
+function locDel(i){const l=LOCS[i];if(eqRead().some(e=>e.loc===l)&&!confirm(`فيه أجهزة على الموقع «${l}» — هتتشال منها الموقع. متابعة؟`))return;LOCS.splice(i,1);locsSync()}
+function locsSync(){$('#locs_box').outerHTML=locsBox();document.querySelectorAll('#eq_rows .e-loc').forEach(sel=>{const v=sel.value;sel.innerHTML=locOpts(LOCS.includes(v)?v:'')});const th=$('#eq_locth');if(th)th.style.display=LOCS.length?'':'none';document.querySelectorAll('#eq_rows .e-loctd').forEach(td=>td.style.display=LOCS.length?'':'none')}
+const locOpts=v=>`<option value="">${LOCS.length?'— اختار —':''}</option>`+LOCS.map(l=>`<option ${l===v?'selected':''}>${esc(l)}</option>`).join('');
 const eqFor=(k,loc)=>((k&&k.equip)||[]).filter(e=>!loc||(e.loc||'').trim()===loc);
 function eqUnits(list){const U=[];(list||[]).forEach(e=>{const n=Math.max(1,Math.min(200,Number(e.qty)||1));for(let i=0;i<n;i++)U.push({key:e.id+'#'+i,e,i,n})});return U}
 const eqNameH=(e,i,n)=>[(e.type||'جهاز')+(n>1?` (${i+1}/${n})`:''),e.brand,e.model,e.cap].filter(Boolean).map(x=>`<bdi>${esc(x)}</bdi>`).join(' — ');
 const eqName=(e,i,n)=>[e.type||'جهاز',n>1?`(${i+1}/${n})`:'',e.brand,e.model,e.cap].filter(Boolean).join(' — ').replace(/ — \(/,' (');
 const eqSub=e=>[e.place,e.sn?'S/N: '+e.sn:''].filter(Boolean).join(' • ');
-function eqEditor(list){const L=list&&list.length?list:[];return`<div class="small muted" style="margin-bottom:6px">اكتب كل نوع جهاز في سطر — لو عندك 5 سبليت زي بعض اكتب العدد 5. <b>الموقع</b> مهم لو العميل له أكتر من موقع (زي Office 115 و Office 116&117) — كل موقع هيطلع له أمر شغل منفصل.</div>
-  <div style="overflow-x:auto"><table class="eqt"><thead><tr><th style="min-width:110px">📍 الموقع</th><th style="min-width:110px">المكان (غرفة/دور)</th><th style="min-width:140px">النوع</th><th style="min-width:80px">الماركة</th><th style="min-width:90px">الموديل</th><th style="min-width:70px">القدرة</th><th style="min-width:90px">السيريال</th><th style="width:56px">العدد</th><th></th></tr></thead>
+function eqEditor(list){const L=list&&list.length?list:[];return`<div class="small muted" style="margin-bottom:6px">اكتب كل نوع جهاز في سطر — لو عندك 5 سبليت زي بعض اكتب العدد 5. <b>الموقع</b> مهم لو العميل له أكتر من موقع (زي Office 115 و Office 116&117) — كل موقع هيطلع له أمر شغل منفصل. ضيف المواقع الأول من الخانة اللي فوق، وبعدين اختار موقع كل جهاز.</div>
+  <div style="overflow-x:auto"><table class="eqt"><thead><tr><th id="eq_locth" style="min-width:120px;${LOCS.length?'':'display:none'}">📍 الموقع</th><th style="min-width:110px">المكان (غرفة/دور)</th><th style="min-width:140px">النوع</th><th style="min-width:80px">الماركة</th><th style="min-width:90px">الموديل</th><th style="min-width:70px">القدرة</th><th style="min-width:90px">السيريال</th><th style="width:56px">العدد</th><th></th></tr></thead>
   <tbody id="eq_rows">${L.map(eqRow).join('')}</tbody></table></div><datalist id="eq_locs"></datalist>
   <div class="btns" style="margin-top:6px"><button type="button" class="btn" onclick="eqAdd()">➕ جهاز</button><button type="button" class="btn" onclick="eqAdd(1)">📋 تكرار آخر سطر</button></div>`}
 function eqRow(e={}){const o=EQ_TYPES.map(([t])=>`<option ${t===(e.type||'')?'selected':''}>${t}</option>`).join('');return`<tr data-id="${esc(e.id||uid())}">
-  <td><input class="e-loc" list="eq_locs" value="${esc(e.loc||'')}" placeholder="Office 115" onchange="eqLocList()"></td><td><input class="e-place" value="${esc(e.place||'')}" placeholder="غرفة الاجتماعات"></td>
+  <td class="e-loctd" style="${LOCS.length?'':'display:none'}"><select class="e-loc">${locOpts(e.loc||'')}</select></td><td><input class="e-place" value="${esc(e.place||'')}" placeholder="غرفة الاجتماعات"></td>
   <td><select class="e-type"><option value=""></option>${o}</select></td><td><input class="e-brand" value="${esc(e.brand||'')}" placeholder="Carrier"></td><td><input class="e-model" value="${esc(e.model||'')}" dir="ltr"></td>
   <td><input class="e-cap" value="${esc(e.cap||'')}" placeholder="2.25 حصان"></td><td><input class="e-sn" value="${esc(e.sn||'')}" dir="ltr"></td><td><input class="e-qty" type="number" min="1" value="${esc(e.qty||1)}"></td>
   <td><button type="button" class="btn sm danger" onclick="this.closest('tr').remove();eqLocList()">✕</button></td></tr>`}
@@ -555,6 +562,7 @@ const ENT={
   {k:'renewIncrease',l:'نسبة الزيادة عند التجديد %',t:'number',dep:['renewPricing','بزيادة نسبة على القيمة']},
   {k:'renewClause',l:'نص بند التجديد / الإنهاء كما في العقد',t:'textarea',full:1,ph:'انسخ هنا نص البند من العقد (مثال: البند الخامس)'},
   {k:'payment',l:'طريقة / مواعيد الدفع'},
+  {k:'locs',l:'📍 مواقع العقد (لو العميل له أكتر من موقع — كل موقع ليه أمر شغل منفصل)',t:'locs',full:1},
   {k:'equip',l:'🧰 معدات العقد (لقائمة الفحص في أمر الشغل)',t:'equip',full:1},
   {k:'units',l:'ملاحظات عن الأجهزة (نص حر — اختياري)',t:'textarea',full:1,ph:'مثال: 12 سبليت 2.25 حصان + 3 دولاب 5 حصان'},
   {k:'attachment',l:'📎 ملف العقد الموقّع (PDF أو صورة — حتى 10 ميجا)',t:'file',full:1},
@@ -712,6 +720,7 @@ function openForm(key,id,defaults={}){
         ${(o.files||[]).map(a=>`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(a.name)}</b> <span class="muted small">(${fsize(a.size)})</span> <button type="button" class="btn sm" onclick="openFile('${a.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" class="ob_rm" data-k="${k}" value="${a.id}" style="width:auto"> حذف</label></div>`).join('')}
         <div class="btns"><label class="btn primary" style="cursor:pointer">📷 تصوير الإيصال<input id="ob_${k}_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="oblPicked('${k}')"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف<input id="ob_${k}_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="oblPicked('${k}')"></label></div><div id="ob_${k}_picked" class="small muted" style="margin-top:4px"></div></div>
       </div></div></div>`}).join('');
+    else if(f.t==='locs'){LOCS=[...(obj.locs&&obj.locs.length?obj.locs:eqLocs(obj))];input=locsEditor()}
     else if(f.t==='equip')input=eqEditor(v||[]);
     else if(f.t==='vloc'){const k=byId('contracts',obj.contractId),L=k?eqLocs(k):(obj.loc?[obj.loc]:[]);input=`<select id="${idA}" ${dis}><option value="">${L.length?'كل المواقع':'—'}</option>${L.concat(obj.loc&&!L.includes(obj.loc)?[obj.loc]:[]).map(l=>`<option ${l===obj.loc?'selected':''}>${esc(l)}</option>`).join('')}</select>`}
     else if(f.t==='checklist'){const k=!isTech()&&byId('contracts',obj.contractId);input=chkBox(k?eqFor(k,obj.loc||''):(obj.eq||[]),v||{},false)}
@@ -782,10 +791,11 @@ function fieldRO(key,k){if(!isTech())return false;if(key==='logs'&&k==='techId')
 function submitForm(){
   const{key,id}=formCtx;const E=ENT[key];const data={};
   if(key==='quotes'&&$('#qi_rows')){data.items=qiRead();if(data.items.length&&$('#f_amount'))$('#f_amount').value=Math.round(qiTotal(data.items)*100)/100}const newSig=formCtx.sig||null,newTSig=formCtx.tsig||null;
-  for(const f of E.fields){const el=$('#f_'+f.k);if(!el||fieldRO(key,f.k)||f.t==='file'||f.t==='files'||f.t==='oblig'||f.t==='signature'||f.t==='period'||f.t==='qitems'||f.t==='equip'||f.t==='checklist')continue;
+  for(const f of E.fields){const el=$('#f_'+f.k);if(!el||fieldRO(key,f.k)||f.t==='file'||f.t==='files'||f.t==='oblig'||f.t==='signature'||f.t==='period'||f.t==='qitems'||f.t==='equip'||f.t==='checklist'||f.t==='locs')continue;
     let v=el.value.trim();if(f.t==='number'&&v!=='')v=Number(v);if(f.t==='email')v=v.toLowerCase();data[f.k]=v;
     if(f.req&&(v===''||v==null)){toast('برجاء إدخال: '+f.l);el.focus();return}}
   if(isTech()&&key==='logs')data.techId=ME.techId;
+  if(key==='contracts'&&$('#locs_box'))data.locs=[...LOCS];
   if(key==='contracts'&&$('#eq_rows'))data.equip=eqRead();
   if(key==='visits'&&$('#chk_box')&&!fieldRO(key,'checks'))data.checks=chkRead();
   if(key==='visits'&&!isTech()){const k=byId('contracts',data.contractId);data.eq=k?eqFor(k,data.loc||''):[]}
