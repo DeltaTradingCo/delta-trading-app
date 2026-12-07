@@ -2029,7 +2029,7 @@ async function docPdf(){const rv=$('#repView'),name=(rv&&rv.dataset.doc||'تقر
 // ⚠️ متابعة الغياب بدون إذن — قانون العمل 14 لسنة 2025 (م 176):
 // الإنذار بخطاب موصى عليه بعد 10 أيام متقطعة في السنة أو 5 أيام متتالية، ويعتبر مستقيلاً بعد أكتر من 20 متقطعة أو 10 متتالية
 function absStats(tid,yr){const t=today(),end=yr+'-12-31'<t?yr+'-12-31':t;let tot=0,run=0,maxRun=0,days=[];
-  for(let d=yr+'-01-01';d<=end;d=addDays(d,1)){const x=attDay(tid,d);if(x.wk&&!x.in)continue;if(x.st==='غياب'){tot++;run++;days.push(d);if(run>maxRun)maxRun=run}else if(!x.pre)run=0}
+  for(let d=yr+'-01-01';d<=end;d=addDays(d,1)){const x=attDay(tid,d);if(x.wk&&!x.in)continue;if(x.st==='غياب'){tot++;run++;days.push(d);if(run>maxRun)maxRun=run}else run=0}
   return{tot,run,maxRun,days}}
 function absLevel(S){return S.tot>20||S.maxRun>10?3:S.tot>=10||S.maxRun>=5?2:S.tot>=7||S.maxRun>=3?1:0}
 function absAlerts(){const yr=today().slice(0,4);return FD().techs.filter(t=>t.status!=='غير نشط').map(t=>{const S=absStats(t.id,yr);return{t,S,lv:absLevel(S),warn:((hrOf(t.id)||{}).absWarn||{})[yr]}}).filter(a=>a.lv>0)}
