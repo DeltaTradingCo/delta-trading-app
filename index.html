@@ -1685,7 +1685,7 @@ function viewTechs(){
 }
 
 /* ---- ملف الموظف ---- */
-function viewEmp(id){
+function viewEmp(id){attMigrate();
   if(isTech())id=ME.techId;
   const t=FD().techs.find(x=>x.id===id);if(!t){$('#main').innerHTML='<div class="card empty">الموظف غير موجود. <a href="#/techs">رجوع</a></div>';return}
   const h=hrOf(id)||{},mgr=!isTech(),yr=today().slice(0,4),bal=Number(h.annualLeave)||21,used=leaveUsed(id,yr);
@@ -1888,7 +1888,24 @@ const myTaskBadge=()=>{if(!ME)return 0;const L=taskList();return isTech()?L.filt
 const attCfg=()=>({start:'09:00',end:'15:00',grace:10,since:'2026-12-06',...(db.settings.att||{})});
 // الحساب بيبدأ من تاريخ تشغيل نظام الحضور أو تاريخ التعيين (الأحدث)
 const attSince=tid=>{const h=(FD().hr||[]).find(x=>x.techId===tid||x.id===tid),a=attCfg().since||'',b=(h&&h.hireDate)||'';return a>b?a:b};
-const ATT_ST=['حاضر','غياب','غياب بإذن','إجازة سنوية','إجازة عارضة','إجازة مرضية','مأمورية / شغل برة','إجازة رسمية'];
+const ATT_ST=['حاضر','غياب','غياب بإذن','إجازة سنوية','إجازة عارضة','إجازة مرضية','إجازة بدون مرتب','مأمورية / شغل برة','إجازة رسمية'];
+// حالات اليوم اللي هي إجازة ← بتتسجل في الإجازات (مصدر واحد للرصيد والتقارير)
+const ATT2LV={'إجازة سنوية':'سنوية','إجازة عارضة':'عارضة','إجازة مرضية':'مرضية','إجازة بدون مرتب':'بدون مرتب','مأمورية / شغل برة':'مأمورية / شغل برة'};
+const nextWD=d=>{do{d=addDays(d,1)}while(isWeekend(d));return d},prevWD=d=>{do{d=addDays(d,-1)}while(isWeekend(d));return d};
+function lvMk(o){const l={id:uid(),status:'موافق',createdBy:ME.email,createdAt:new Date().toISOString(),decidedBy:ME.email,decidedAt:new Date().toISOString(),note:'',...o};(FD().leaves||(FD().leaves=[])).push(l);put('leaves',l);return l}
+function lvAddDay(tid,d,type){const L=(FD().leaves||[]).filter(l=>l.techId===tid&&l.status==='موافق');if(L.some(l=>l.type===type&&d>=l.from&&d<=(l.to||l.from)))return;
+  const a=L.find(l=>l.type===type&&nextWD(l.to||l.from)===d),b=L.find(l=>l.type===type&&prevWD(l.from)===d);
+  if(a&&b&&a!==b){a.to=b.to||b.from;put('leaves',a);lvDrop(b.id)}else if(a){a.to=d;put('leaves',a)}else if(b){b.from=d;put('leaves',b)}else lvMk({techId:tid,type,from:d,to:d})}
+function lvRemoveDay(tid,d){(FD().leaves||[]).filter(l=>l.techId===tid&&l.status==='موافق'&&d>=l.from&&d<=(l.to||l.from)).forEach(l=>{const to=l.to||l.from;
+  if(l.from===to||(l.from===d&&nextWD(d)>to)||(to===d&&prevWD(d)<l.from))return lvDrop(l.id);
+  if(l.from===d){l.from=nextWD(d);put('leaves',l)}else if(to===d){l.to=prevWD(d);put('leaves',l)}else{const old=to;l.to=prevWD(d);put('leaves',l);lvMk({techId:tid,type:l.type,from:nextWD(d),to:old,note:l.note||''})}})}
+function lvDrop(id){const L=FD().leaves||[],i=L.findIndex(x=>x.id===id);if(i>=0)L.splice(i,1);drop('leaves',id)}
+function attDropRec(id){const A=FD().attendance||[],i=A.findIndex(a=>a.id===id);if(i>=0)A.splice(i,1);drop('attendance',id)}
+// تحويل الأيام اللي اتعلّمت "إجازة" من شاشة الحضور قبل كده لإجازات حقيقية (مرة واحدة)
+let attMigrated=false;
+function attMigrate(){if(attMigrated||!isBoss())return;attMigrated=true;const A=[...(FD().attendance||[])].filter(r=>ATT2LV[r.status]).sort((a,b)=>a.date<b.date?-1:1);if(!A.length)return;
+  A.forEach(r=>{lvAddDay(r.techId,r.date,ATT2LV[r.status]);if(!r.inAt&&!r.outAt)attDropRec(r.id);else{r.status='';r.inM='';r.outM='';MODE==='cloud'?Cloud.attEdit(r.id,{status:'',inM:'',outM:''}):save()}});
+  toast(`🔗 اتربط ${A.length} يوم إجازة من شاشة الحضور بسجل الإجازات`);setTimeout(render,300)}
 const isWeekend=d=>{const w=new Date(d+'T12:00:00').getDay();return w===5||w===6};
 const tsDate=x=>x?(x.toDate?x.toDate():x.seconds!=null?new Date(x.seconds*1000):new Date(x)):null;
 function attNorm(r){const a=tsDate(r.inAt),b=tsDate(r.outAt);return{...r,inAt:a?a.toISOString():'',outAt:b?b.toISOString():''}}
@@ -1931,7 +1948,7 @@ async function attPunch(){const tid=myEmpId();if(!tid)return toast('حسابك �
   else{const A=FD().attendance||(FD().attendance=[]);let x=A.find(a=>a.id===id);if(!x){x={id,techId:tid,date:d,by:ME.email,inAt:now};A.push(x)}else x.outAt=now;save();toast(first?'✅ تم تسجيل الحضور':'✅ تم تسجيل الانصراف');render()}}
 function attEditForm(tid,d){if(isTech())return;const r=attRec(tid,d)||{},x=attDay(tid,d);
   $('#mTitle').textContent=`⏱️ ${empName(tid)} — ${dayName(d)} ${fmt(d)}`;
-  $('#mForm').innerHTML=`<div class="fgrid"><div class="f full"><label>الحالة</label><select id="at_st"><option value="">تلقائي (${esc(x.st||'—')})</option>${ATT_ST.map(o=>`<option ${o===r.status?'selected':''}>${o}</option>`).join('')}</select></div>
+  $('#mForm').innerHTML=`<div class="fgrid"><div class="f full"><label>الحالة</label><select id="at_st"><option value="">تلقائي (${esc(x.st||'—')})</option>${ATT_ST.map(o=>`<option ${o===r.status||(!r.status&&x.st===o&&ATT2LV[o])?'selected':''}>${o}</option>`).join('')}</select><div class="small muted">أي نوع إجازة بيتسجل في سجل الإجازات ويتخصم من الرصيد. لإجازة كذا يوم مرة واحدة استخدم «🌴 تسجيل إجازة».</div></div>
    <div class="f"><label>وقت الحضور</label><input id="at_in" type="time" value="${esc(attIn(r))}"></div><div class="f"><label>وقت الانصراف</label><input id="at_out" type="time" value="${esc(attOut(r))}"></div>
    <div class="f full"><label>ملاحظات</label><input id="at_note" value="${esc(r.note||'')}"></div>
    <div class="f full small muted">${r.inAt?`الحضور المسجل من الموبايل: ${hm(r.inAt)}`:''}${r.outAt?` — الانصراف: ${hm(r.outAt)}`:''}${r.inM||r.outM?' — (معدّل يدوي)':''}</div></div>
@@ -1941,7 +1958,10 @@ async function attEditSave(tid,d){const id=attId(tid,d),r=attRec(tid,d),inV=$('#
   const data={id,techId:tid,date:d,status:$('#at_st').value,note:$('#at_note').value.trim(),inM:inV&&inV!==hm(r&&r.inAt)?inV:(inV?'':'—'),outM:outV&&outV!==hm(r&&r.outAt)?outV:(outV?'':'—'),editedBy:ME.email,editedAt:new Date().toISOString()};
   if(data.inM==='—')data.inM=r&&r.inAt?'':'';if(data.outM==='—')data.outM=r&&r.outAt?'':'';
   if(!inV&&r&&r.inAt)data.inM='';if(!outV&&r&&r.outAt)data.outM='';
-  closeModal();if(MODE==='cloud'){try{await Cloud.attEdit(id,data);toast('تم الحفظ')}catch(e){toast('❌ '+e.message)}}else{const A=FD().attendance||(FD().attendance=[]);let x=A.find(a=>a.id===id);if(!x){x={...data};A.push(x)}else Object.assign(x,data);save();render()}}
+  closeModal();const lt=ATT2LV[data.status];
+  if(lt){if(!isBoss())return toast('تسجيل الإجازات من حساب الشركة بس');lvRemoveDay(tid,d);lvAddDay(tid,d,lt);if(r&&!r.inAt&&!r.outAt)attDropRec(id);else if(r){Object.assign(r,{status:'',inM:'',outM:'',note:data.note});MODE==='cloud'?Cloud.attEdit(id,{status:'',inM:'',outM:'',note:data.note}):save()}toast('🌴 اتسجلت في الإجازات');render();return}
+  if(attLeave(tid,d))lvRemoveDay(tid,d);
+  if(MODE==='cloud'){try{await Cloud.attEdit(id,data);toast('تم الحفظ')}catch(e){toast('❌ '+e.message)}}else{const A=FD().attendance||(FD().attendance=[]);let x=A.find(a=>a.id===id);if(!x){x={...data};A.push(x)}else Object.assign(x,data);save();render()}}
 // طلبات الإجازة: المعلقة (للمدير) + طلباتي (للموظف)
 function lvPending(tid){const L=(FD().leaves||[]).filter(l=>!tid||l.techId===tid),P=L.filter(l=>l.status==='مطلوبة'),boss=isBoss();
   const mine=tid?L.filter(l=>l.status!=='مطلوبة'&&(l.decidedAt||l.createdAt||'')>=addDays(today(),-30)):[];if(!P.length&&!mine.length)return'';
@@ -1998,7 +2018,7 @@ async function docPdf(){const rv=$('#repView'),name=(rv&&rv.dataset.doc||'تقر
     const blob=pdf.output('blob'),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم حفظ PDF ✅')}
   catch(e){console.error(e);toast('تعذّر إنشاء PDF: '+e.message)}}
 function attSetCfg(){const s=db.settings;s.att={...attCfg(),start:$('#ac_s').value||'09:00',end:$('#ac_e').value||'15:00',grace:Number($('#ac_g').value)||0,since:$('#ac_f').value||attCfg().since};putSettings();toast('تم الحفظ');render()}
-function viewAtt(){$('#main').innerHTML=viewAttH()}
+function viewAtt(){attMigrate();$('#main').innerHTML=viewAttH()}
 function viewAttH(){const mgr=!isTech(),ym=ui.attMonth||today().slice(0,7);ui.attMonth=ym;
   const emps=FD().techs.filter(t=>t.status!=='غير نشط'),me=myEmpId();let tid=mgr?(ui.attEmp??''):me;if(!mgr)ui.attEmp=me;
   const C=attCfg(),mv=k=>{const[y,m]=ym.split('-').map(Number),d=new Date(y,m-1+k,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
