@@ -267,9 +267,9 @@ th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--navy);
   <main class="main" id="main"></main>
 </div>
 <div id="printArea"></div>
-<div class="modal hidden" id="modal" onclick="if(event.target===this)closeModal()">
+<div class="modal hidden" id="modal" onmousedown="window._mdTarget=event.target" onclick="if(event.target===this&&window._mdTarget===this)askClose()">
   <div class="modal-box">
-    <div class="modal-head"><h3 id="mTitle"></h3><button class="x" onclick="closeModal()">×</button></div>
+    <div class="modal-head"><h3 id="mTitle"></h3><button class="x" onclick="askClose()">×</button></div>
     <form id="mForm"></form>
   </div>
 </div>
@@ -741,7 +741,7 @@ function openForm(key,id,defaults={}){
   }).join('');
   const contactBtn=['clients','techs'].includes(key)&&!fieldRO(key,'name')?`<div class="btns" style="margin-bottom:12px"><button type="button" class="btn navy" onclick="pickContact()">📱 من جهات الاتصال</button><span class="small muted" style="align-self:center">${hasPicker()?'اختر جهة اتصال من الموبايل':'اختر ملف جهة اتصال (vcf.)'}</span><input type="file" id="vcfIn" accept=".vcf,text/vcard,text/x-vcard" style="display:none" onchange="vcfPicked(this)"></div>`:'';
   $('#mForm').innerHTML=`<div class="form">${ref?`<div class="refbox">الرقم المرجعي: <span class="ref">${esc(ref)}</span></div>`:''}${contactBtn}<div class="fgrid">${fields}</div></div>
-   <div class="form-foot"><button type="submit" class="btn primary">💾 حفظ</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+   <div class="form-foot"><button type="submit" class="btn primary">💾 حفظ</button><button type="button" class="btn" onclick="askClose()">إلغاء</button></div>`;
   if(key==='clients'&&!id&&$('#f_division'))$('#f_division').onchange=e=>{const r=$('#mForm .refbox .ref');if(r)r.textContent=nextClientRef(e.target.value).ref+' (سيُعطى تلقائياً)'};
   if(key==='clients'&&id&&isTech()&&$('#f_division'))$('#f_division').disabled=true;
   const depSync=()=>document.querySelectorAll('#mForm [data-dep]').forEach(w=>{const src=$('#f_'+w.dataset.dep);let on=src&&src.value===w.dataset.depv;const pw=src&&src.closest('[data-dep]');if(pw&&pw.style.display==='none')on=false;w.style.display=on?'':'none'});
@@ -757,7 +757,14 @@ function openForm(key,id,defaults={}){
   $('#modal').classList.remove('hidden');
   setTimeout(()=>{const first=$('#mForm input,#mForm select');first&&first.focus()},50);
 }
-function closeModal(){if(formCtx&&formCtx.key==='jobs'&&!formCtx.id)setTimeout(()=>{if(!formCtx)ui.pendingQuote=null},500);$('#modal').classList.add('hidden');formCtx=null}
+// ⚠️ تأكيد قبل قفل أي نافذة فيها تعديلات مش محفوظة
+let mDirty=false;
+document.addEventListener('input',e=>{if(e.isTrusted&&e.target.closest&&e.target.closest('#mForm'))mDirty=true},true);
+document.addEventListener('change',e=>{if(e.isTrusted&&e.target.closest&&e.target.closest('#mForm'))mDirty=true},true);
+document.addEventListener('click',e=>{const b=e.isTrusted&&e.target.closest&&e.target.closest('#mForm button');if(b&&!/حفظ|إرسال|رفع|💾/.test(b.textContent))mDirty=true},true);
+new MutationObserver(()=>{mDirty=false}).observe(document.getElementById('modal'),{attributes:true,attributeFilter:['class']});
+function askClose(){if(mDirty&&!confirm('فيه تعديلات ما اتحفظتش.\nعايز تقفل من غير ما تحفظ؟'))return;closeModal()}
+function closeModal(){mDirty=false;if(formCtx&&formCtx.key==='jobs'&&!formCtx.id)setTimeout(()=>{if(!formCtx)ui.pendingQuote=null},500);$('#modal').classList.add('hidden');formCtx=null}
 /* ---- phone contacts ---- */
 const hasPicker=()=>'contacts' in navigator&&'select' in navigator.contacts;
 const normPhone=p=>{let n=String(p||'').replace(/[^\d+]/g,'');if(n.startsWith('+20'))n='0'+n.slice(3);else if(n.startsWith('0020'))n='0'+n.slice(4);else if(/^20(1\d{9})$/.test(n))n='0'+n.slice(2);return n};
@@ -1265,7 +1272,7 @@ function logContact(id,type){
    <div class="f"><label>المرحلة</label><select id="lc_stage">${STAGES.map(x=>`<option ${x===(l.stage==='جديد'?'تم التواصل':l.stage)?'selected':''}>${x}</option>`).join('')}</select></div>
    <div class="f"><label>📅 المتابعة القادمة</label><input type="date" id="lc_next" value="${def}"></div>
    <div class="f full"><label>ملاحظة</label><textarea id="lc_note" placeholder="مثال: كلمت م. أحمد، طلب البروفايل وهيرد الأسبوع الجاي"></textarea></div></div></div>
-   <div class="form-foot"><button type="submit" class="btn primary">💾 حفظ</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+   <div class="form-foot"><button type="submit" class="btn primary">💾 حفظ</button><button type="button" class="btn" onclick="askClose()">إلغاء</button></div>`;
   const res=$('#lc_res'),st=$('#lc_stage'),nx=$('#lc_next');
   res.onchange=()=>{const v=res.value;
     if(v==='لم يرد')nx.value=addDays(today(),1);
@@ -1729,7 +1736,7 @@ function hrForm(id){const t=FD().techs.find(x=>x.id===id),h=hrOf(id)||{};
    ${F('military','موقف التجنيد','select',['أدى الخدمة','إعفاء نهائي','إعفاء مؤقت','مؤجل','لا ينطبق'])}${F('hireDate','تاريخ التعيين','date')}${F('contractType','نوع العقد','select',['دائم (غير محدد المدة)','محدد المدة','تحت الاختبار','بالقطعة / يومية','تدريب'])}${F('contractEnd','تاريخ نهاية العقد (لو محدد المدة)','date')}
    ${F('insuranceNo','الرقم التأميني')}${F('insuranceDate','تاريخ الاشتراك في التأمينات','date')}${F('annualLeave','رصيد الإجازات السنوية (يوم)','number')}<div></div>
    ${F('emergencyName','اسم شخص للطوارئ')}${F('emergencyRel','صلة القرابة')}${F('emergencyPhone','تليفون الطوارئ','tel')}<div></div>${F('notes','ملاحظات','textarea')}</div>
-   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="hrSave('${id}')">حفظ</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="hrSave('${id}')">حفظ</button><button type="button" class="btn" onclick="askClose()">إلغاء</button></div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'hr'};$('#modal').classList.remove('hidden')}
 function hrSave(id){const arr=FD().hr||(FD().hr=[]);let h=arr.find(x=>x.id===id);if(!h){h={id,techId:id,docs:[]};arr.push(h)}
   ['gender','nationalId','birthDate','address','qualification','military','hireDate','contractType','contractEnd','insuranceNo','insuranceDate','annualLeave','emergencyName','emergencyRel','emergencyPhone','notes'].forEach(k=>{const el=$('#hr_'+k);if(el)h[k]=k==='annualLeave'?(+el.value||''):el.value.trim()});
@@ -1739,7 +1746,7 @@ function hrDocForm(id,pre,rep){const t=FD().techs.find(x=>x.id===id);
   $('#mForm').innerHTML=`<div class="fgrid"><div class="f"><label>نوع المستند</label><select id="hd_type">${HR_DOCS.map(([k,l])=>`<option value="${k}" ${k===pre?'selected':''}>${l}</option>`).join('')}</select></div>
    <div class="f"><label>تاريخ الانتهاء (لو ليه — البطاقة، الرخصة، الشهادة الصحية…)</label><input id="hd_exp" type="date"></div>
    <div class="f full"><label>الملف (صورة أو PDF) — ممكن تختار أكتر من صورة</label><div class="btns"><label class="btn">📷 كاميرا<input id="hd_cam" type="file" accept="image/*" capture="environment" style="display:none" onchange="hdPicked()"></label><label class="btn">📁 اختيار ملف<input id="hd_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="hdPicked()"></label></div><div id="hd_picked" class="small muted" style="margin-top:6px"></div></div></div>
-   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="hrDocSave('${id}','${rep||''}')">${rep?'🔄 رفع النسخة الجديدة':'رفع'}</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="hrDocSave('${id}','${rep||''}')">${rep?'🔄 رفع النسخة الجديدة':'رفع'}</button><button type="button" class="btn" onclick="askClose()">إلغاء</button></div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'hrdoc'};$('#modal').classList.remove('hidden')}
 function hdPicked(){const n=[...($('#hd_cam')?.files||[]),...($('#hd_pick')?.files||[])];$('#hd_picked').textContent=n.length?'✅ '+n.map(f=>f.name).join('، '):''}
 async function hrDocSave(id,rep){const files=[...($('#hd_cam')?.files||[]),...($('#hd_pick')?.files||[])];if(!files.length){toast('اختار ملف الأول');return}
@@ -1760,7 +1767,7 @@ function leaveForm(id,lid){const mgr=isBoss(),L0=lid?(FD().leaves||[]).find(x=>x
    <div class="f full"><label>ملاحظات / السبب</label><textarea id="lv_note" rows="2">${esc(L0&&L0.note||'')}</textarea></div>
    ${mgr&&L0?`<div class="f full"><label>رد المدير (اختياري)</label><input id="lv_reply" value="${esc(L0.reply||'')}"></div>`:''}</div>
    ${!mgr?'<div class="small muted" style="margin-top:6px">⏳ الطلب هيتبعت لـ Delta Trading Co. للموافقة أو الرفض.</div>':''}
-   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="leaveSave('${id}','${lid||''}')">${L0?'💾 حفظ التعديل':mgr?'حفظ':'إرسال الطلب'}</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="leaveSave('${id}','${lid||''}')">${L0?'💾 حفظ التعديل':mgr?'حفظ':'إرسال الطلب'}</button><button type="button" class="btn" onclick="askClose()">إلغاء</button></div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'leave'};$('#modal').classList.remove('hidden');lvCount()}
 function lvCount(){const a=$('#lv_from')?.value,b=$('#lv_to')?.value||a,e=$('#lv_cnt');if(e)e.innerHTML=a&&b>=a?`📅 ${leaveDays({from:a,to:b})} يوم عمل (من غير ${offTxt()})`:''}
 function leaveSave(id,lid){const from=$('#lv_from').value,to=$('#lv_to').value||from;if(!from||to<from){toast('راجع التواريخ');return}
@@ -1805,7 +1812,7 @@ function taskForm(id,pre={}){const x=id?taskList().find(t=>t.id===id):null,mgr=!
    ${x?`<div class="f full"><label>💬 التعليقات والمتابعة</label><div style="max-height:220px;overflow:auto;border:1px solid #e5e8ef;border-radius:8px;padding:8px;background:#fafbfc">${(x.comments||[]).map(c=>`<div style="margin-bottom:8px"><b class="small">${esc(c.name||c.by)}</b> <span class="small muted">${new Date(c.at).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'})}</span><div style="white-space:pre-wrap">${esc(c.t)}</div></div>`).join('')||'<span class="small muted">مفيش تعليقات</span>'}</div>
      <div style="display:flex;gap:6px;margin-top:6px"><input id="tk_cm" placeholder="اكتب تعليق أو تحديث…" style="flex:1"><button type="button" class="btn sm primary" onclick="taskComment('${x.id}')">إرسال</button></div></div>
      <div class="small muted full">أنشأها ${esc(x.createdByName||x.createdBy||'')} — ${new Date(x.createdAt).toLocaleDateString('ar-EG')}${x.doneAt?` · خلصت ${new Date(x.doneAt).toLocaleDateString('ar-EG')}`:''}</div>`:''}
-   </div><div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="taskSave('${x?x.id:''}')">حفظ</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button>${x&&(mgr||x.createdBy===ME.email)?`<button type="button" class="btn danger" onclick="taskDel('${x.id}')">حذف</button>`:''}</div>`;
+   </div><div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="taskSave('${x?x.id:''}')">حفظ</button><button type="button" class="btn" onclick="askClose()">إلغاء</button>${x&&(mgr||x.createdBy===ME.email)?`<button type="button" class="btn danger" onclick="taskDel('${x.id}')">حذف</button>`:''}</div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'task'};$('#modal').classList.remove('hidden');
   if(x&&isTech()&&x.assignee===ME.techId&&!x.seen){x.seen=true;put('tasks',x)}}
 const clRow=(c,i)=>`<div class="cl-row" style="display:flex;gap:6px;align-items:center;margin-bottom:4px"><input type="checkbox" ${c.done?'checked':''}><input value="${esc(c.t||'')}" style="flex:1" placeholder="خطوة"><button type="button" class="btn sm" onclick="this.parentElement.remove()">✕</button></div>`;
@@ -1964,7 +1971,7 @@ function attEditForm(tid,d){if(isTech())return;const r=attRec(tid,d)||{},x=attDa
    <div class="f"><label>وقت الحضور</label><input id="at_in" type="time" value="${esc(attIn(r))}"></div><div class="f"><label>وقت الانصراف</label><input id="at_out" type="time" value="${esc(attOut(r))}"></div>
    <div class="f full"><label>ملاحظات</label><input id="at_note" value="${esc(r.note||'')}"></div>
    <div class="f full small muted">${r.inAt?`الحضور المسجل من الموبايل: ${hm(r.inAt)}`:''}${r.outAt?` — الانصراف: ${hm(r.outAt)}`:''}${r.inM||r.outM?' — (معدّل يدوي)':''}</div></div>
-   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="attEditSave('${tid}','${d}')">💾 حفظ</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+   <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="attEditSave('${tid}','${d}')">💾 حفظ</button><button type="button" class="btn" onclick="askClose()">إلغاء</button></div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'att'};$('#modal').classList.remove('hidden')}
 async function attEditSave(tid,d){const id=attId(tid,d),r=attRec(tid,d),inV=$('#at_in').value,outV=$('#at_out').value;
   const data={id,techId:tid,date:d,status:$('#at_st').value,note:$('#at_note').value.trim(),inM:inV&&inV!==hm(r&&r.inAt)?inV:(inV?'':'—'),outM:outV&&outV!==hm(r&&r.outAt)?outV:(outV?'':'—'),editedBy:ME.email,editedAt:new Date().toISOString()};
@@ -2096,7 +2103,7 @@ function viewPolicy(){const S=db.settings,t=S.policy||'',pdf=S.policyPdf,mgr=isB
     ${S.policyAt?`<div class="small muted" style="text-align:center;margin-top:8px">آخر تعديل: ${fmt(S.policyAt.slice(0,10))}</div>`:''}`}
 function polEdit(){$('#mTitle').textContent='✏️ تعديل لائحة النظام الأساسي';
   $('#mForm').innerHTML=`<div class="small muted" style="margin-bottom:6px">سطر يبدأ بـ <b>## </b> = عنوان مادة، وسطر يبدأ بـ <b>- </b> = بند.</div><textarea id="pol_t" style="min-height:60vh;font-size:14px;line-height:1.8">${esc(db.settings.policy||'')}</textarea>
-   <div class="btns" style="margin-top:10px"><button type="button" class="btn primary" onclick="polSave()">💾 حفظ</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+   <div class="btns" style="margin-top:10px"><button type="button" class="btn primary" onclick="polSave()">💾 حفظ</button><button type="button" class="btn" onclick="askClose()">إلغاء</button></div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'policy'};$('#modal').classList.remove('hidden')}
 function polSave(){if(!isBoss())return;db.settings.policy=$('#pol_t').value;db.settings.policyAt=new Date().toISOString();putSettings();closeModal();toast('تم الحفظ ✅');render()}
 async function polUpload(inp){const f0=inp.files[0];if(!f0||!isBoss())return;toast('⏳ جاري رفع الملف…');try{const f=await shrink(f0),fid=uid(),old=db.settings.policyPdf;
@@ -2649,7 +2656,7 @@ function openExport(key){
    <div class="f full"><label>القسم</label><select id="x_div"><option value="">الكل (HVAC + Laundry)</option><option value="hvac" ${ui0.div==='hvac'?'selected':''}>❄️ HVAC</option><option value="laundry" ${ui0.div==='laundry'?'selected':''}>🧺 Laundry</option></select></div>
    ${E.d?`<div class="f"><label>من تاريخ (اختياري)</label><input type="date" id="x_from"></div><div class="f"><label>إلى تاريخ (اختياري)</label><input type="date" id="x_to"></div>`:''}
    <div class="f full small muted" id="x_cnt"></div></div></div>
-   <div class="form-foot"><button type="submit" class="btn primary">📥 تصدير</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+   <div class="form-foot"><button type="submit" class="btn primary">📥 تصدير</button><button type="button" class="btn" onclick="askClose()">إلغاء</button></div>`;
   const pick=()=>{const st=$('#x_st')?.value||'',ci=$('#x_cl')?.value||'',dv=$('#x_div').value,fr=$('#x_from')?.value||'',to=$('#x_to')?.value||'';
     let r=db[key]||[];
     if(dv)r=r.filter(x=>key==='clients'?clDiv(x)===dv:x.clientId?clDiv(cl(x.clientId))===dv:key==='letters'||key==='logs');
@@ -2701,7 +2708,7 @@ function render(){
 }
 window.addEventListener('hashchange',()=>{closeReport();render();window.scrollTo(0,0)});
 applySideW();
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').classList.contains('hidden'))askClose()});
 
 /* ===================== Attached files (contracts) ===================== */
 const fsize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
