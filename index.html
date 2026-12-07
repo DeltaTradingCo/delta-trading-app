@@ -1651,7 +1651,7 @@ const isFieldTech=t=>!t||!t.specialty||/فني/.test(t.specialty);
 const empName=id=>{const t=FD().techs.find(x=>x.id===id);return t?t.name:''};
 const isMgrEmail=e=>{e=String(e||'').toLowerCase();return OWNER_EMAILS.includes(e)||(fullDb().users||[]).some(u=>u.email===e&&u.role==='manager')||(MODE!=='cloud'&&ME&&ME.email===e)};
 const myEmpId=()=>isTech()?ME.techId:((FD().techs.find(t=>t.email&&ME&&t.email.toLowerCase()===String(ME.email).toLowerCase())||{}).id||'');
-const HR_DOCS=[['id_front','💳 البطاقة — وش'],['id_back','💳 البطاقة — ضهر'],['photo','🖼️ صورة شخصية'],['criminal','📄 فيش وتشبيه'],['military','🎖️ موقف التجنيد'],['qualification','🎓 المؤهل الدراسي'],['birth','📄 شهادة الميلاد'],['work_stub','📋 كعب العمل'],['insurance_print','🏛️ برنت التأمينات'],['contract','📝 عقد العمل'],['insurance','🏛️ استمارة التأمينات (1 / 6)'],['health','🩺 الكشف الطبي / الشهادة الصحية'],['license','🚗 رخصة القيادة'],['other','📎 مستند آخر']];
+const HR_DOCS=[['id_front','💳 البطاقة — وش'],['id_back','💳 البطاقة — ضهر'],['photo','🖼️ صورة شخصية'],['criminal','📄 فيش وتشبيه'],['military','🎖️ شهادة الجيش / موقف التجنيد'],['qualification','🎓 المؤهل الدراسي'],['birth','📄 شهادة الميلاد'],['work_stub','📋 كعب العمل'],['insurance_print','🏛️ برنت التأمينات'],['contract','📝 عقد العمل'],['insurance','🏛️ استمارة التأمينات (1 / 6)'],['health','🩺 الكشف الطبي / الشهادة الصحية'],['license','🚗 رخصة القيادة'],['other','📎 مستند آخر']];
 const docLabel=k=>(HR_DOCS.find(d=>d[0]===k)||[k,k])[1];
 const LEAVE_TYPES=['سنوية','عارضة','مرضية','بدون مرتب','مأمورية / شغل برة','أخرى'];
 const hrOf=id=>(FD().hr||[]).find(h=>h.id===id)||null;
@@ -1664,10 +1664,13 @@ function leaveUsed(id,year){return leavesOf(id).filter(l=>l.status==='موافق
 const docDaysLeft=d=>d.expiry?Math.round((new Date(d.expiry)-new Date(today()))/864e5):null;
 function hrAlerts(){const out=[];(FD().hr||[]).forEach(h=>{const t=FD().techs.find(x=>x.id===h.id);if(!t||t.status==='غير نشط')return;(h.docs||[]).forEach(d=>{const n=docDaysLeft(d);if(n!=null&&n<=30)out.push({t,h,d,n})});
   if(h.contractEnd){const n=Math.round((new Date(h.contractEnd)-new Date(today()))/864e5);if(n<=30)out.push({t,h,d:{type:'contract',name:'نهاية عقد العمل',expiry:h.contractEnd},n})}});return out.sort((a,b)=>a.n-b.n)}
-function missingDocs(id){const h=hrOf(id),have=new Set((h&&h.docs||[]).map(d=>d.type));return HR_REQ.filter(k=>!have.has(k))}
+function missingDocs(id){const h=hrOf(id),have=new Set((h&&h.docs||[]).map(d=>d.type));return hrReq(id).filter(k=>!have.has(k))}
 // المستندات المطلوبة من كل موظف
 const HR_REQ=['id_front','id_back','photo','birth','work_stub','insurance_print','criminal'];
-function hrReqBox(id,mgr){const h=hrOf(id),D=(h&&h.docs)||[],miss=HR_REQ.filter(k=>!D.some(x=>x.type===k));if(!miss.length)return'<div class="small" style="color:#1e6b3a;font-weight:700;margin-bottom:10px">✅ كل المستندات المطلوبة موجودة</div>';return`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:12px">${miss.map(k=>{const d=null;return`<div style="border:1px solid ${d?'#9fd0ae':'#f0b4b4'};background:${d?'#f2faf4':'#fdf4f4'};border-radius:10px;padding:8px 10px"><div style="font-weight:700;font-size:13.5px">${d?'✅':'❌'} ${docLabel(k)}</div><div class="btns" style="margin-top:6px">${d?`<button class="btn sm" onclick="openFile('${d.id}')">👁️ فتح</button>`:''}${mgr?`<button class="btn sm ${d?'':'primary'}" onclick="hrDocForm('${id}','${k}')">${d?'🔄 تغيير':'📤 رفع'}</button>`:d?'':'<span class="small muted">ناقص</span>'}</div></div>`}).join('')}</div>`}
+// النوع: من بيانات شئون العاملين، أو من الرقم القومي (الرقم الـ13 فردي = ذكر)
+function hrGender(id){const h=hrOf(id)||{};if(h.gender)return h.gender;const n=String(h.nationalId||'').replace(/\D/g,'');return n.length===14?(+n[12]%2?'ذكر':'أنثى'):''}
+const hrReq=id=>hrGender(id)==='أنثى'?HR_REQ:[...HR_REQ,'military'];
+function hrReqBox(id,mgr){const h=hrOf(id),D=(h&&h.docs)||[],miss=hrReq(id).filter(k=>!D.some(x=>x.type===k));if(!miss.length)return'<div class="small" style="color:#1e6b3a;font-weight:700;margin-bottom:10px">✅ كل المستندات المطلوبة موجودة</div>';return`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:12px">${miss.map(k=>{const d=null;return`<div style="border:1px solid ${d?'#9fd0ae':'#f0b4b4'};background:${d?'#f2faf4':'#fdf4f4'};border-radius:10px;padding:8px 10px"><div style="font-weight:700;font-size:13.5px">${d?'✅':'❌'} ${docLabel(k)}</div><div class="btns" style="margin-top:6px">${d?`<button class="btn sm" onclick="openFile('${d.id}')">👁️ فتح</button>`:''}${mgr?`<button class="btn sm ${d?'':'primary'}" onclick="hrDocForm('${id}','${k}')">${d?'🔄 تغيير':'📤 رفع'}</button>`:d?'':'<span class="small muted">ناقص</span>'}</div></div>`}).join('')}</div>`}
 
 /* ---- قائمة الموظفين ---- */
 function viewTechs(){
@@ -1703,7 +1706,7 @@ function viewEmp(id){attMigrate();
    ${I('تاريخ التعيين',h.hireDate&&fmt(h.hireDate))}${I('نوع العقد',h.contractType)}${I('نهاية العقد',h.contractEnd&&fmt(h.contractEnd))}${I('رقم التأمينات',h.insuranceNo)}${I('تاريخ التأمين',h.insuranceDate&&fmt(h.insuranceDate))}
    ${I('للطوارئ',[h.emergencyName,h.emergencyRel].filter(Boolean).join(' — '))}${h.emergencyPhone?`<div><b>تليفون الطوارئ</b>${telLink(h.emergencyPhone)}</div>`:I('تليفون الطوارئ','')}</div>${h.notes?`<p class="small" style="white-space:pre-wrap">${esc(h.notes)}</p>`:''}</div>
   <div class="card"><h2>📁 المستندات (${docs.length}) ${mgr?`<button class="btn sm primary no-print" onclick="hrDocForm('${id}')">+ رفع مستند</button>`:''}</h2>
-   <div class="rep-sec" style="margin:4px 0 6px">📋 المستندات المطلوبة — ${missingDocs(id).length?`ناقص ${missingDocs(id).length} من ${HR_REQ.length}`:'مكتملة'}</div>${hrReqBox(id,mgr)}
+   <div class="rep-sec" style="margin:4px 0 6px">📋 المستندات المطلوبة — ${missingDocs(id).length?`ناقص ${missingDocs(id).length} من ${hrReq(id).length}`:'مكتملة'}</div>${hrReqBox(id,mgr)}
    <div class="rep-sec" style="margin:4px 0 6px">📁 كل الملفات</div>
    ${docs.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px">${docs.map(d=>{const n=docDaysLeft(d);return`<div class="card" style="margin:0;padding:10px">
      <div style="font-weight:700">${docLabel(d.type)}</div><div class="small muted" style="word-break:break-all">${esc(d.name||'')}</div>
@@ -1718,14 +1721,14 @@ function viewEmp(id){attMigrate();
 function hrForm(id){const t=FD().techs.find(x=>x.id===id),h=hrOf(id)||{};
   const F=(k,l,ty='text',opts)=>`<div class="f${ty==='textarea'?' full':''}"><label>${l}</label>${ty==='select'?`<select id="hr_${k}"><option value=""></option>${opts.map(o=>`<option ${h[k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`:ty==='textarea'?`<textarea id="hr_${k}" rows="3">${esc(h[k]||'')}</textarea>`:`<input id="hr_${k}" type="${ty}" value="${esc(h[k]??'')}">`}</div>`;
   $('#mTitle').textContent='بيانات شئون العاملين — '+(t?t.name:'');
-  $('#mForm').innerHTML=`<div class="fgrid">${F('nationalId','الرقم القومي')}${F('birthDate','تاريخ الميلاد','date')}${F('address','العنوان')}${F('qualification','المؤهل الدراسي')}
+  $('#mForm').innerHTML=`<div class="fgrid">${F('gender','النوع','select',['ذكر','أنثى'])}<div class="f small muted" style="align-self:end">لو سبته فاضي بيتحدد من الرقم القومي. شهادة الجيش مطلوبة للرجال بس.</div>${F('nationalId','الرقم القومي')}${F('birthDate','تاريخ الميلاد','date')}${F('address','العنوان')}${F('qualification','المؤهل الدراسي')}
    ${F('military','موقف التجنيد','select',['أدى الخدمة','إعفاء نهائي','إعفاء مؤقت','مؤجل','لا ينطبق'])}${F('hireDate','تاريخ التعيين','date')}${F('contractType','نوع العقد','select',['دائم (غير محدد المدة)','محدد المدة','تحت الاختبار','بالقطعة / يومية','تدريب'])}${F('contractEnd','تاريخ نهاية العقد (لو محدد المدة)','date')}
    ${F('insuranceNo','الرقم التأميني')}${F('insuranceDate','تاريخ الاشتراك في التأمينات','date')}${F('annualLeave','رصيد الإجازات السنوية (يوم)','number')}<div></div>
    ${F('emergencyName','اسم شخص للطوارئ')}${F('emergencyRel','صلة القرابة')}${F('emergencyPhone','تليفون الطوارئ','tel')}<div></div>${F('notes','ملاحظات','textarea')}</div>
    <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="hrSave('${id}')">حفظ</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'hr'};$('#modal').classList.remove('hidden')}
 function hrSave(id){const arr=FD().hr||(FD().hr=[]);let h=arr.find(x=>x.id===id);if(!h){h={id,techId:id,docs:[]};arr.push(h)}
-  ['nationalId','birthDate','address','qualification','military','hireDate','contractType','contractEnd','insuranceNo','insuranceDate','annualLeave','emergencyName','emergencyRel','emergencyPhone','notes'].forEach(k=>{const el=$('#hr_'+k);if(el)h[k]=k==='annualLeave'?(+el.value||''):el.value.trim()});
+  ['gender','nationalId','birthDate','address','qualification','military','hireDate','contractType','contractEnd','insuranceNo','insuranceDate','annualLeave','emergencyName','emergencyRel','emergencyPhone','notes'].forEach(k=>{const el=$('#hr_'+k);if(el)h[k]=k==='annualLeave'?(+el.value||''):el.value.trim()});
   h.techId=id;h.updatedAt=new Date().toISOString();put('hr',h);closeModal();toast('تم الحفظ');render()}
 function hrDocForm(id,pre,rep){const t=FD().techs.find(x=>x.id===id);
   $('#mTitle').textContent=(rep?'🔄 تغيير مستند — ':'📤 رفع مستند — ')+(t?t.name:'');
