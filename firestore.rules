@@ -76,7 +76,8 @@ service cloud.firestore {
     // الملفات المرفوعة: العقود للمدير فقط — صور أوامر الشغل يرفعها ويشوفها الفني أيضاً
     match /files/{id} {
       allow read: if isManager() || (isTech() && resource.data.kind == 'job')
-                  || (isTech() && resource.data.kind == 'hr' && resource.data.owner == myTech());
+                  || (isTech() && resource.data.kind == 'hr' && resource.data.owner == myTech())
+                  || (hasUser() && resource.data.kind == 'policy');
       allow create: if isManager() || (isTech() && request.resource.data.kind == 'job');
       allow update, delete: if isManager();
     }

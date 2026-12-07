@@ -1055,9 +1055,9 @@ function startSideRz(e){e.preventDefault();const sd=document.querySelector('.sid
 function resetSideW(){try{localStorage.removeItem('delta_sidew')}catch(_){}applySideW()}
 window.addEventListener('resize',applySideW);
 try{ui.sort=JSON.parse(localStorage.getItem('delta_sort')||'{}')||{}}catch(e){ui.sort={}}
-const NAV=[['dashboard','🏠','الرئيسية'],['tasks','✅','المهام'],['att','⏱️','الحضور والانصراف'],['daily','📋','المتابعة اليومية'],['clients','👥','العملاء'],['contracts','📄','العقود'],['invoices','🧾','الفواتير'],['sales','📈','Sales & Marketing'],['quotes','💼','عروض الأسعار'],['letters','✉️','الخطابات الصادرة'],
+const NAV=[['dashboard','🏠','الرئيسية'],['tasks','✅','المهام'],['att','⏱️','الحضور والانصراف'],['policy','📜','لائحة النظام الأساسي'],['daily','📋','المتابعة اليومية'],['clients','👥','العملاء'],['contracts','📄','العقود'],['invoices','🧾','الفواتير'],['sales','📈','Sales & Marketing'],['quotes','💼','عروض الأسعار'],['letters','✉️','الخطابات الصادرة'],
  ['visits','🔧','زيارات الصيانة'],['jobs','🏗️','الأعمال الجارية والجديدة'],['logs','📝','سجل الأعمال اليومية'],['techs','👤','الموظفين'],['settings','⚙️','الإعدادات والنسخ']];
-const NAV_TECH=[['tasks','✅','مهامي'],['att','⏱️','حضوري وانصرافي'],['daily','📋','زياراتي وشغلي اليومي'],['clients','👥','العملاء'],['jobs','🏗️','الأعمال'],['visits','🔧','زياراتي'],['logs','📝','سجل أعمالي'],['emp','👤','ملفي وإجازاتي']];
+const NAV_TECH=[['tasks','✅','مهامي'],['att','⏱️','حضوري وانصرافي'],['policy','📜','لائحة النظام الأساسي'],['daily','📋','زياراتي وشغلي اليومي'],['clients','👥','العملاء'],['jobs','🏗️','الأعمال'],['visits','🔧','زياراتي'],['logs','📝','سجل أعمالي'],['emp','👤','ملفي وإجازاتي']];
 function renderNav(page){
   const mine=x=>!isTech()||x.techId===ME.techId;
   const late=db.visits.filter(v=>visitStatus(v)==='متأخرة'&&mine(v)).length,expN=isTech()?0:expiringContracts().length,letN=isTech()?0:lettersDue().length,salN=isTech()?0:leadsDue().length,qN=isTech()?0:quotesDue().length;
@@ -2050,6 +2050,34 @@ function viewAttH(){const mgr=!isTech(),ym=ui.attMonth||today().slice(0,7);ui.at
    <div class="stats">${stat(S.work,'أيام عمل لحد النهارده')}${stat(S.present,'حضور','#2e7d4f')}${stat(S.absent,'غياب',S.absent?'#c0392b':'')}${stat(S.annual,'إجازات')}${stat(S.sick,'إجازة مرضية')}${stat(S.mission,'مأمورية')}${stat(S.late+' <span class="small">('+m2t(S.lateM)+')</span>','مرات التأخير',S.late?'#c27c00':'')}${stat(S.early,'انصراف بدري',S.early?'#c27c00':'')}${stat(m2t(S.hours),'ساعات العمل')}</div>
    <div class="card" style="overflow-x:auto;margin-top:10px"><table class="tbl"><thead><tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th>ملاحظات</th></tr></thead><tbody>${rows}</tbody></table>${mgr?'<div class="small muted" style="margin-top:6px">دوس على أي يوم عشان تعدّل الحالة أو المواعيد (غياب بإذن، إجازة رسمية، نسي يسجل…).</div>':''}</div>
    <style>.badge.ok{background:#e6f4ea;color:#1e6b3a}.badge.bad{background:#fde8e8;color:#b02a2a}.badge.warn{background:#fff4dc;color:#a36a00}.badge.lv{background:#eaf0ff;color:#2c4a9a}.badge.wk{background:#f0f0f0;color:#777}</style>`}
+/* ===================== 📜 لائحة النظام الأساسي ===================== */
+// النص محفوظ في إعدادات الشركة (Firestore) — مش في الكود — والملف الأصلي في الملفات (kind: policy)
+function polHTML(t,q){const L=String(t||'').split('\n'),out=[];let sec=null;const flush=()=>{if(sec){const txt=sec.join(' ');if(!q||txt.includes(q))out.push(sec.html.join(''))}sec=null};
+  const hl=x=>q?esc(x).split(esc(q)).join(`<mark>${esc(q)}</mark>`):esc(x);
+  L.forEach(raw=>{const l=raw.trim();if(!l)return;
+    if(l.startsWith('# ')){flush();out.push(`<h1 style="text-align:center;margin:4px 0">${esc(l.slice(2))}</h1>`);return}
+    if(l.startsWith('## ')){flush();sec=[l];sec.html=[`<h3 class="pol-h" style="margin:16px 0 6px;color:var(--navy);border-bottom:2px solid var(--green);display:inline-block;padding-bottom:2px">${hl(l.slice(3))}</h3>`];return}
+    const h=l.startsWith('- ')?`<div style="padding-inline-start:14px;margin:3px 0">• ${hl(l.slice(2))}</div>`:`<p style="margin:5px 0;line-height:1.9">${hl(l)}</p>`;
+    if(sec){sec.push(l);sec.html.push(h)}else out.push(h)});flush();return out.join('')||'<div class="muted">مفيش نتايج</div>'}
+function viewPolicy(){const S=db.settings,t=S.policy||'',pdf=S.policyPdf,mgr=isBoss(),q=ui.polQ||'';
+  $('#main').innerHTML=`<div class="page-head"><h1>📜 لائحة النظام الأساسي</h1><div class="btns">
+    ${pdf?`<button class="btn navy" onclick="openFile('${pdf.id}')">📄 الملف الأصلي (PDF)</button>`:''}
+    ${mgr?`<label class="btn">⬆️ ${pdf?'تغيير':'رفع'} ملف اللائحة<input type="file" accept="application/pdf,image/*" style="display:none" onchange="polUpload(this)"></label><button class="btn" onclick="polEdit()">✏️ تعديل النص</button>`:''}
+    <button class="btn" onclick="polPrint()">🖨️ طباعة</button></div></div>
+    <div class="card" style="margin-bottom:10px"><input style="width:100%" placeholder="🔍 دوّر في اللائحة (مثال: الإجازة، التأخير، ساعات العمل…)" value="${esc(q)}" oninput="ui.polQ=this.value.trim();clearTimeout(window._pq);window._pq=setTimeout(()=>{const c=$('#polBody');if(c)c.innerHTML=polHTML(db.settings.policy,ui.polQ)},250)"></div>
+    <div class="card" id="polBody" style="max-width:900px;margin:auto">${t?polHTML(t,q):`<div class="muted">لسه ما اتكتبتش اللائحة.${mgr?' دوس «✏️ تعديل النص».':''}</div>`}</div>
+    ${S.policyAt?`<div class="small muted" style="text-align:center;margin-top:8px">آخر تعديل: ${fmt(S.policyAt.slice(0,10))}</div>`:''}`}
+function polEdit(){$('#mTitle').textContent='✏️ تعديل لائحة النظام الأساسي';
+  $('#mForm').innerHTML=`<div class="small muted" style="margin-bottom:6px">سطر يبدأ بـ <b>## </b> = عنوان مادة، وسطر يبدأ بـ <b>- </b> = بند.</div><textarea id="pol_t" style="min-height:60vh;font-size:14px;line-height:1.8">${esc(db.settings.policy||'')}</textarea>
+   <div class="btns" style="margin-top:10px"><button type="button" class="btn primary" onclick="polSave()">💾 حفظ</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
+  $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'policy'};$('#modal').classList.remove('hidden')}
+function polSave(){if(!isBoss())return;db.settings.policy=$('#pol_t').value;db.settings.policyAt=new Date().toISOString();putSettings();closeModal();toast('تم الحفظ ✅');render()}
+async function polUpload(inp){const f0=inp.files[0];if(!f0||!isBoss())return;toast('⏳ جاري رفع الملف…');try{const f=await shrink(f0),fid=uid(),old=db.settings.policyPdf;
+  await Files.put(fid,f,'policy','');db.settings.policyPdf={id:fid,name:f.name,type:f.type,at:new Date().toISOString()};putSettings();if(old)Files.del(old.id);toast('تم رفع ملف اللائحة ✅');render()}
+  catch(e){console.error(e);toast('❌ '+(e.code==='permission-denied'?'انشر قواعد Firebase الجديدة':e.message))}}
+function polPrint(){closeReport();const w=document.createElement('div');w.id='repView';w.className='repview';w.dataset.doc='لائحة النظام الأساسي';
+  w.innerHTML=`<div class="rep-bar no-print"><b>📜 لائحة النظام الأساسي</b><div class="btns"><button class="btn" onclick="printReport()">🖨️ طباعة</button><button class="btn navy" onclick="docPdf()">📄 حفظ PDF</button><button class="btn" onclick="closeReport()">إغلاق</button></div></div><div class="rep" id="repDoc"><div class="rep-head"><img src="${LOGO}"></div>${polHTML(db.settings.policy,'')}</div>`;
+  document.body.appendChild(w);document.body.style.overflow='hidden'}
 function viewDaily(){
   const d=ui.dailyDate||today();ui.dailyDate=d;
   if(isTech())ui.daily_tech=ME.techId;
@@ -2618,7 +2646,7 @@ function render(){
   if(isTech()&&page!=='client'&&!NAV_TECH.some(n=>n[0]===page))page='tasks';
   FULL=db;if(page!=='settings')db=divView(FULL);
   try{renderNav(page);
-  ({dashboard:viewDashboard,daily:viewDaily,clients:viewClients,client:()=>viewClient(arg),contracts:viewContracts,invoices:viewInvoices,quotes:viewQuotes,sales:viewSales,letters:viewLetters,visits:viewVisits,jobs:viewJobs,logs:viewLogs,techs:viewTechs,tasks:viewTasks,att:viewAtt,emp:()=>viewEmp(arg),settings:viewSettings}[page]||viewDashboard)();
+  ({dashboard:viewDashboard,daily:viewDaily,clients:viewClients,client:()=>viewClient(arg),contracts:viewContracts,invoices:viewInvoices,quotes:viewQuotes,sales:viewSales,letters:viewLetters,visits:viewVisits,jobs:viewJobs,logs:viewLogs,techs:viewTechs,tasks:viewTasks,att:viewAtt,policy:viewPolicy,emp:()=>viewEmp(arg),settings:viewSettings}[page]||viewDashboard)();
   if(['dashboard','daily','tasks','emp'].includes(page)&&myEmpId()){const pb=attBar();if(pb)$('#main').insertAdjacentHTML('afterbegin',pb)}
   if(MODE==='cloud'){const sb=syncBanner();if(sb)$('#main').insertAdjacentHTML('afterbegin',sb)}
   }finally{db=FULL;FULL=null}
