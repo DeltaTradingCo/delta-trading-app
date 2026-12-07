@@ -119,7 +119,7 @@ function dailyTasks() {
     subject: `✅ متابعة الموظفين — ${late.length} مهمة متأخرة${leaves.length ? ' · ' + leaves.length + ' طلب إجازة' : ''}${docs.length ? ' · ' + docs.length + ' مستند هينتهي' : ''}`,
     htmlBody: wrap('ملخص المهام والموظفين — ' + fmt_(todayStr), tbl('⏰ مهام متأخرة', late) + tbl('📅 مهامك أنت النهارده / بكرة', mineMgr) + lv + dc) });
 }
-const DOCS_AR = { work_stub: 'كعب العمل', insurance_print: 'برنت التأمينات', id_front: 'البطاقة — وش', id_back: 'البطاقة — ضهر', photo: 'صورة شخصية', criminal: 'فيش وتشبيه', military: 'موقف التجنيد', qualification: 'المؤهل',
+const DOCS_AR = { form111: 'نموذج 111 - شهادة طبية', work_stub: 'كعب العمل', insurance_print: 'برنت التأمينات', id_front: 'البطاقة — وش', id_back: 'البطاقة — ضهر', photo: 'صورة شخصية', criminal: 'فيش وتشبيه', military: 'موقف التجنيد', qualification: 'المؤهل',
   birth: 'شهادة الميلاد', contract: 'عقد العمل', insurance: 'استمارة التأمينات', health: 'الشهادة الصحية', license: 'رخصة القيادة', other: 'مستند' };
 
 /* ---------- helpers ---------- */

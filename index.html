@@ -1651,7 +1651,7 @@ const isFieldTech=t=>!t||!t.specialty||/فني/.test(t.specialty);
 const empName=id=>{const t=FD().techs.find(x=>x.id===id);return t?t.name:''};
 const isMgrEmail=e=>{e=String(e||'').toLowerCase();return OWNER_EMAILS.includes(e)||(fullDb().users||[]).some(u=>u.email===e&&u.role==='manager')||(MODE!=='cloud'&&ME&&ME.email===e)};
 const myEmpId=()=>isTech()?ME.techId:((FD().techs.find(t=>t.email&&ME&&t.email.toLowerCase()===String(ME.email).toLowerCase())||{}).id||'');
-const HR_DOCS=[['id_front','💳 البطاقة — وش'],['id_back','💳 البطاقة — ضهر'],['photo','🖼️ صورة شخصية'],['criminal','📄 فيش وتشبيه'],['military','🎖️ شهادة الجيش / موقف التجنيد'],['qualification','🎓 المؤهل الدراسي'],['birth','📄 شهادة الميلاد'],['work_stub','📋 كعب العمل'],['insurance_print','🏛️ برنت التأمينات'],['contract','📝 عقد العمل'],['insurance','🏛️ استمارة التأمينات (1 / 6)'],['health','🩺 الكشف الطبي / الشهادة الصحية'],['license','🚗 رخصة القيادة'],['other','📎 مستند آخر']];
+const HR_DOCS=[['id_front','💳 البطاقة — وش'],['id_back','💳 البطاقة — ضهر'],['photo','🖼️ صورة شخصية'],['criminal','📄 فيش وتشبيه'],['military','🎖️ شهادة الجيش / موقف التجنيد'],['qualification','🎓 المؤهل الدراسي'],['birth','📄 شهادة الميلاد'],['work_stub','📋 كعب العمل'],['insurance_print','🏛️ برنت التأمينات'],['form111','🩺 نموذج 111 - شهادة طبية'],['contract','📝 عقد العمل'],['insurance','🏛️ استمارة التأمينات (1 / 6)'],['health','🩺 الكشف الطبي / الشهادة الصحية'],['license','🚗 رخصة القيادة'],['other','📎 مستند آخر']];
 const docLabel=k=>(HR_DOCS.find(d=>d[0]===k)||[k,k])[1];
 const LEAVE_TYPES=['سنوية','عارضة','مرضية','بدون مرتب','مأمورية / شغل برة','أخرى'];
 const hrOf=id=>(FD().hr||[]).find(h=>h.id===id)||null;
@@ -1666,7 +1666,7 @@ function hrAlerts(){const out=[];(FD().hr||[]).forEach(h=>{const t=FD().techs.fi
   if(h.contractEnd){const n=Math.round((new Date(h.contractEnd)-new Date(today()))/864e5);if(n<=30)out.push({t,h,d:{type:'contract',name:'نهاية عقد العمل',expiry:h.contractEnd},n})}});return out.sort((a,b)=>a.n-b.n)}
 function missingDocs(id){const h=hrOf(id),have=new Set((h&&h.docs||[]).map(d=>d.type));return hrReq(id).filter(k=>!have.has(k))}
 // المستندات المطلوبة من كل موظف
-const HR_REQ=['id_front','id_back','photo','birth','work_stub','insurance_print','criminal'];
+const HR_REQ=['id_front','id_back','photo','birth','work_stub','insurance_print','form111','criminal'];
 // النوع: من بيانات شئون العاملين، أو من الرقم القومي (الرقم الـ13 فردي = ذكر)
 function hrGender(id){const h=hrOf(id)||{};if(h.gender)return h.gender;const n=String(h.nationalId||'').replace(/\D/g,'');return n.length===14?(+n[12]%2?'ذكر':'أنثى'):''}
 const hrReq=id=>hrGender(id)==='أنثى'?HR_REQ:[...HR_REQ,'military'];
