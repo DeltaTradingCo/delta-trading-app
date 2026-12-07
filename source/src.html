@@ -2486,7 +2486,7 @@ function viewSettings(){
   <div class="card"><h2>النسخ الاحتياطي</h2>
    <p class="small" style="margin-top:0">${MODE==='local'?'⚠️ البيانات محفوظة داخل هذا المتصفح على هذا الجهاز. خذ نسخة احتياطية بانتظام (أسبوعياً على الأقل) واحفظها على Google Drive أو أرسلها لبريد الشركة. لنقل البيانات لجهاز آخر أو للسحابة: نزّل النسخة ثم استوردها.':'☁️ البيانات محفوظة على السحابة (Firebase) ومتاحة من أي جهاز. يُفضّل تنزيل نسخة احتياطية شهرياً. الاستيراد يضيف/يحدّث السجلات ولا يحذف الموجود.'}</p>
    <p class="small">آخر نسخة احتياطية: <b>${s.lastBackup?fmt(s.lastBackup):'لم تؤخذ بعد'}</b></p>
-   <div class="btns"><button class="btn navy" onclick="exportJSON()">⬇️ تنزيل نسخة احتياطية</button><button class="btn" onclick="$('#importFile').click()">⬆️ استيراد نسخة</button><button class="btn" onclick="mailBackup()">✉️ إرسال تذكير لبريد الشركة</button></div></div>
+   <div class="btns"><button class="btn navy" onclick="exportJSON(true)">⬇️ نسخة كاملة (بيانات + مرفقات)</button><button class="btn" onclick="exportJSON(false)">⚡ نسخة البيانات بس (سريعة)</button><button class="btn" onclick="$('#importFile').click()">⬆️ استيراد نسخة</button><button class="btn" onclick="mailBackup()">✉️ إرسال تذكير لبريد الشركة</button></div></div>
   <div class="card"><h2>تصدير إلى Excel (CSV)</h2><div class="btns">
    <button class="btn" onclick="openExport('clients')">العملاء</button><button class="btn" onclick="openExport('contracts')">العقود</button><button class="btn" onclick="openExport('invoices')">الفواتير</button><button class="btn" onclick="openExport('quotes')">عروض الأسعار</button><button class="btn" onclick="openExport('letters')">الخطابات</button><button class="btn" onclick="openExport('visits')">الزيارات</button><button class="btn" onclick="openExport('jobs')">الأعمال</button><button class="btn" onclick="openExport('logs')">السجل اليومي</button><button class="btn" onclick="openExport('techs')">الفنيين</button></div></div>
   <div class="card"><h2>إحصائيات</h2><div class="small">العملاء: ${db.clients.length} · الفنيين: ${db.techs.length} · العقود: ${db.contracts.length} · الزيارات: ${db.visits.length} · الأعمال: ${db.jobs.length} · الفواتير: ${db.invoices.length} · السجل اليومي: ${db.logs.length}</div>
@@ -2508,10 +2508,20 @@ function saveManagers(){
   toast('تم حفظ المديرين');
 }
 function download(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-async function exportJSON(){toast('جاري تجهيز النسخة الاحتياطية...');db.settings.lastBackup=today();putSettings();const{users,...data}=db;
+let bkBusy=false;
+async function exportJSON(withFiles=true){if(bkBusy)return toast('النسخة الاحتياطية لسه بتتجهز…');bkBusy=true;try{
+  const P=bkProg('⏳ جاري تجهيز النسخة الاحتياطية…');const{users,...data}=db;
   data.files=[];const all=[...(db.hr||[]).flatMap(h=>(h.docs||[]).map(d=>({...d,type:d.fileType||'',kind:'hr',owner:h.id}))),...db.contracts.filter(c=>c.attachment).map(c=>({...c.attachment,kind:'contract'})),...db.contracts.flatMap(c=>(c.attachments||[]).map(a=>({...a,kind:'contract'}))),...[...db.jobs,...db.visits].flatMap(j=>(j.attachments||[]).map(a=>({...a,kind:'job'}))),...db.invoices.flatMap(r=>[...(r.attachments||[]),...oblOn(r).flatMap(k=>r.oblig[k].files||[])].map(a=>({...a,kind:'invoice'}))),...[...(db.letters||[]),...(db.quotes||[])].flatMap(l=>(l.attachments||[]).map(a=>({...a,kind:'invoice'})))];
-  for(const a of all){try{const b=await Files.get(a.id);if(b)data.files.push({id:a.id,name:a.name,type:a.type||b.type,kind:a.kind,owner:a.owner||'',data:await blobToB64(b)})}catch(e){console.error(e)}}
-  download(`delta-backup-${today()}.json`,JSON.stringify(data),'application/json');toast('تم تنزيل النسخة الاحتياطية');if(location.hash.includes('settings')||location.hash.includes('dashboard')||!location.hash)render()}
+  const todo=withFiles?all:[];let done=0,fail=0;P(`📎 جاري تحميل المرفقات 0 من ${todo.length}…`);
+  // 6 ملفات في نفس الوقت عشان تبقى أسرع
+  const q=[...todo];await Promise.all(Array.from({length:6},async()=>{while(q.length){const a=q.shift();try{const b=await Files.get(a.id);if(b)data.files.push({id:a.id,name:a.name,type:a.type||b.type,kind:a.kind,owner:a.owner||'',data:await blobToB64(b)});else fail++}catch(e){console.error(e);fail++}done++;P(`📎 جاري تحميل المرفقات ${done} من ${todo.length}…`)}}));
+  P('💾 جاري حفظ الملف…');const sz=JSON.stringify(data);
+  download(`delta-backup-${withFiles?'full':'data'}-${today()}.json`,sz,'application/json');db.settings.lastBackup=today();putSettings();
+  P(`✅ تم تنزيل النسخة الاحتياطية (${(sz.length/1048576).toFixed(1)} ميجا${withFiles?` — ${data.files.length} مرفق`:' — بدون مرفقات'}${fail?` — ⚠️ ${fail} مرفق ما اتحملش`:''})`,1);
+  if(location.hash.includes('settings')||location.hash.includes('dashboard')||!location.hash)setTimeout(render,2500)}
+  catch(e){console.error(e);bkProg('❌ حصل خطأ في النسخة الاحتياطية: '+e.message,1)}finally{bkBusy=false}}
+function bkProg(m,end){let b=$('#bkProg');if(!b){b=document.createElement('div');b.id='bkProg';b.style.cssText='position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#161A3C;color:#fff;padding:12px 20px;border-radius:12px;z-index:100000;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.3);direction:rtl;max-width:92vw';document.body.appendChild(b)}
+  b.textContent=m;clearTimeout(b._h);if(end)b._h=setTimeout(()=>b.remove(),6000);return t=>bkProg(t)}
 function mailBackup(){location.href=`mailto:${db.settings.email}?subject=${encodeURIComponent('نسخة احتياطية - Delta Trading Co. '+fmt(today()))}&body=${encodeURIComponent('أرفق ملف النسخة الاحتياطية (delta-backup-'+today()+'.json) بعد تنزيله من صفحة الإعدادات.')}`}
 $('#importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{let d;try{d=JSON.parse(r.result);if(!d||!Array.isArray(d.clients))throw 0}catch(_){toast('الملف غير صالح');return}
   const b=blank();for(const k in b)if(!(k in d))d[k]=b[k];
