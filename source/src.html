@@ -627,6 +627,7 @@ const ENT={
   {k:'cur',l:'💱 عملة العرض',t:'select',opts:['جنيه مصري (ج.م)','يورو (€)']},
   {k:'fx',l:'سعر اليورو بالجنيه (للإحصائيات بس — مش بيظهر في العرض)',t:'number',dep:['cur','يورو (€)']},
   {k:'items',l:'🧾 بنود العرض (اختياري — لو كتبتها الإجمالي بيتحسب لوحده)',t:'qitems',full:1},
+  {k:'secs',l:'📝 أقسام إضافية — مواصفات فنية / نطاق العمل / ملاحظات (اختياري — بتتكتب تحت جدول الأسعار)',t:'qsecs',full:1},
   {k:'amount',l:'💰 إجمالي العرض',t:'number',req:1},
   {k:'vat',l:'الضريبة',t:'select',opts:['غير شامل ضريبة القيمة المضافة','شامل ضريبة القيمة المضافة']},
   {k:'followDate',l:'📅 تاريخ المتابعة',t:'date'},
@@ -726,6 +727,7 @@ function openForm(key,id,defaults={}){
     else if(f.t==='checklist'){const k=!isTech()&&byId('contracts',obj.contractId);input=chkBox(k?eqFor(k,obj.loc||''):(obj.eq||[]),v||{},false)}
     else if(f.t==='party')input=partyPicker(idA,obj.clientId||(obj.leadId?'L:'+obj.leadId:''));
     else if(f.t==='qitems')input=qiEditor(v||[]);
+    else if(f.t==='qsecs')input=qsEditor(v||[]);
     else if(f.t==='qterm'){const L=qtList(f.list),cust=v&&!L.includes(v);input=`<select onchange="const i=this.nextElementSibling;if(this.value==='__c'){i.style.display='';i.value='';i.focus()}else{i.style.display='none';i.value=this.value}">${L.map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(o)}</option>`).join('')}<option value="__c" ${cust?'selected':''}>✏️ أخرى — اكتب بنفسك…</option></select><input id="${idA}" value="${esc(v||'')}" style="margin-top:6px;${cust?'':'display:none'}" placeholder="اكتب الشرط">`}
     else if(f.t==='files')input=`${(v||[]).map(a=>`<div class="refbox" style="margin-bottom:6px">📎 <b>${esc(a.name)}</b> <span class="muted small">(${fsize(a.size)})</span> <button type="button" class="btn sm" onclick="openFile('${a.id}')">عرض</button> <label class="small" style="display:inline;font-weight:600"><input type="checkbox" class="f_rm" value="${a.id}" style="width:auto"> حذف</label></div>`).join('')}
       <div class="btns"><label class="btn primary" style="cursor:pointer">📷 ${({invoices:'تصوير الفاتورة',quotes:'تصوير العرض',letters:'تصوير الخطاب',jobs:'تصوير أمر الشغل',visits:'تصوير تقرير الزيارة',contracts:'تصوير صور / رسومات'})[key]||'تصوير بالكاميرا'}<input id="f_cam" type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="pickedFiles()"></label><label class="btn" style="cursor:pointer">📁 اختيار ملف / صورة<input id="f_pick" type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="pickedFiles()"></label></div><div id="f_picked" class="small muted" style="margin-top:6px"></div>`;
@@ -791,10 +793,11 @@ function fieldRO(key,k){if(!isTech())return false;if(key==='logs'&&k==='techId')
 function submitForm(){
   const{key,id}=formCtx;const E=ENT[key];const data={};
   if(key==='quotes'&&$('#qi_rows')){data.items=qiRead();if(data.items.length&&$('#f_amount'))$('#f_amount').value=Math.round(qiTotal(data.items)*100)/100}const newSig=formCtx.sig||null,newTSig=formCtx.tsig||null;
-  for(const f of E.fields){const el=$('#f_'+f.k);if(!el||fieldRO(key,f.k)||f.t==='file'||f.t==='files'||f.t==='oblig'||f.t==='signature'||f.t==='period'||f.t==='qitems'||f.t==='equip'||f.t==='checklist'||f.t==='locs')continue;
+  for(const f of E.fields){const el=$('#f_'+f.k);if(!el||fieldRO(key,f.k)||f.t==='file'||f.t==='files'||f.t==='oblig'||f.t==='signature'||f.t==='period'||f.t==='qitems'||f.t==='equip'||f.t==='checklist'||f.t==='locs'||f.t==='qsecs')continue;
     let v=el.value.trim();if(f.t==='number'&&v!=='')v=Number(v);if(f.t==='email')v=v.toLowerCase();data[f.k]=v;
     if(f.req&&(v===''||v==null)){toast('برجاء إدخال: '+f.l);el.focus();return}}
   if(isTech()&&key==='logs')data.techId=ME.techId;
+  if(key==='quotes'&&$('#qs_box'))data.secs=qsRead();
   if(key==='contracts'&&$('#locs_box'))data.locs=[...LOCS];
   if(key==='contracts'&&$('#eq_rows'))data.equip=eqRead();
   if(key==='visits'&&$('#chk_box')&&!fieldRO(key,'checks'))data.checks=chkRead();
@@ -2280,6 +2283,17 @@ const qiRow=(it={})=>it.head?`<tr class="qi-row qi-h" style="background:#eef2f8"
   <td><input class="qi-q" type="number" min="0" step="any" value="${it.qty??1}" style="width:70px" oninput="qiCalc()"></td>
   <td><input class="qi-p" type="number" min="0" step="any" value="${it.price??''}" style="width:110px" oninput="qiCalc()"></td>
   <td class="qi-t nowrap">—</td><td><div style="display:flex;gap:3px;align-items:center"><span style="display:flex;flex-direction:column;gap:2px"><button type="button" class="btn sm" title="لفوق" style="padding:1px 7px;line-height:1.2" onclick="qiMove(this,-1)">▲</button><button type="button" class="btn sm" title="لتحت" style="padding:1px 7px;line-height:1.2" onclick="qiMove(this,1)">▼</button></span><button type="button" class="btn sm danger" onclick="this.closest('tr').remove();qiCalc()">✕</button></div></td></tr>`;
+// 📝 أقسام نصية في عرض السعر (مش بنود بسعر)
+const QS_SUG=['المواصفات الفنية','نطاق العمل','الأرضية','الضمان والصيانة','مدة التنفيذ','ملاحظات','الأعمال غير المشمولة'];
+const qsCard=(x={})=>`<div class="qs-c" style="border:1px solid #d9e2dc;border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#fbfdfc"><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+  <input class="qs-t" list="qs_sug" value="${esc(x.title||'')}" placeholder="عنوان القسم (مثال: المواصفات الفنية)" style="font-weight:700">
+  <button type="button" class="btn sm" style="padding:2px 8px" onclick="qsMove(this,-1)">▲</button><button type="button" class="btn sm" style="padding:2px 8px" onclick="qsMove(this,1)">▼</button><button type="button" class="btn sm danger" onclick="this.closest('.qs-c').remove()">✕</button></div>
+  <textarea class="qs-b" rows="5" placeholder="كل سطر = نقطة. مثال:&#10;يتم تصنيع جسم الصندوق من ألواح سابقة التجهيز…&#10;سمك الألواح 10 سم في كل جانب">${esc(x.body||'')}</textarea></div>`;
+function qsEditor(L){return`<datalist id="qs_sug">${QS_SUG.map(t=>`<option value="${t}">`).join('')}</datalist><div id="qs_box">${(L||[]).map(qsCard).join('')}</div>
+  <button type="button" class="btn sm" onclick="$('#qs_box').insertAdjacentHTML('beforeend',qsCard());$('#qs_box').lastElementChild.querySelector('.qs-t').focus()">➕ إضافة قسم</button>`}
+function qsMove(b,d){const c=b.closest('.qs-c'),o=d<0?c.previousElementSibling:c.nextElementSibling;if(!o)return;d<0?o.before(c):o.after(c)}
+function qsRead(){return[...document.querySelectorAll('#qs_box .qs-c')].map(c=>({title:c.querySelector('.qs-t').value.trim(),body:c.querySelector('.qs-b').value.replace(/\s+$/,'')})).filter(x=>x.title||x.body)}
+const qsLines=b=>String(b||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>l.replace(/^[*•\-▪]\s*/,''));
 function qiMove(b,d){const r=b.closest('tr'),o=d<0?r.previousElementSibling:r.nextElementSibling;if(!o||!o.classList.contains('qi-row'))return;d<0?o.before(r):o.after(r);r.style.background='#fff8d6';setTimeout(()=>r.style.background='',500);qiCalc()}
 function qiEditor(items){setTimeout(()=>{qiCalc();const c=$('#f_cur');if(c&&!c.dataset.h){c.dataset.h=1;c.addEventListener('change',()=>{qiCalc();if(qCur({cur:c.value})==='EUR'&&$('#f_fx')&&!$('#f_fx').value&&eurRate())$('#f_fx').value=eurRate()})}},0);return`<div class="table-wrap"><table><thead><tr><th>البيان</th><th>الكمية</th><th>سعر الوحدة <span class="qi-cur"></span></th><th>الإجمالي</th><th></th></tr></thead><tbody id="qi_rows">${items.map(qiRow).join('')}</tbody>
   <tfoot><tr><td colspan="3"><b>الإجمالي</b></td><td id="qi_sum" class="nowrap"><b>—</b></td><td></td></tr></tfoot></table></div>
@@ -2318,8 +2332,11 @@ function quoteParts(q,B={}){const c=qParty(q),items=qItems(q),S=db.settings,incl
   const rows=(items.length?items:[{desc:q.subject||'',qty:1,price:Number(q.amount)||0}]).map(x=>x.head?`<tr><td colspan="5" style="${td};background:#dce6f1;text-align:center;font-weight:700">${esc(x.desc)}</td></tr>`
     :`<tr><td style="${td};text-align:center">${++n}</td><td style="${td}">${String(x.desc||'').split('\n').map((l,i)=>`<div dir="rtl" style="${i?'font-size:11.5px;color:#333':'font-weight:700'}">${bidi(l)}</div>`).join('')}</td><td style="${td};text-align:center">${x.qty}</td><td style="${td};text-align:center">${fmtN(x.price,qc)}</td><td style="${td};text-align:center">${fmtN((Number(x.qty)||0)*(Number(x.price)||0),qc)}</td></tr>`);
   rows.push(`<tr><td colspan="4" style="${td};font-weight:700">الإجمالي ${incl?'شامل':'غير شامل'} الضريبة</td><td style="${td};text-align:center;font-weight:700">${fmtN(q.amount,qc)} ${CS}</td></tr>`);
-  const tail=[`<div style="height:18px"></div><table style="width:100%;border-collapse:collapse;margin-bottom:14px"><tr><th colspan="2" style="padding:5px;border:1px solid #000;background:#000;color:#fff;font-size:14px;text-align:center">شــــــــروط العــــــــرض</th></tr>
-     ${terms.map(([k,v])=>`<tr><td style="${td};width:150px;font-weight:700">▪ &nbsp;${QT_LBL[k]}</td><td style="${td}">${bidi(v)}</td></tr>`).join('')}</table>`];
+  const tail=[];(q.secs||[]).forEach(x=>{const L=qsLines(x.body);if(!x.title&&!L.length)return;
+    tail.push(`<div style="height:12px"></div>${x.title?`<div style="font-weight:700;font-size:15px;text-decoration:underline;margin-bottom:6px">${bidi(x.title)}:</div>`:''}`);
+    L.forEach(l=>tail.push(`<div style="display:flex;gap:6px;margin:0 0 5px;font-size:13.5px;line-height:1.6"><span>▪</span><span>${bidi(l)}</span></div>`))});
+  tail.push(`<div style="height:18px"></div><table style="width:100%;border-collapse:collapse;margin-bottom:14px"><tr><th colspan="2" style="padding:5px;border:1px solid #000;background:#000;color:#fff;font-size:14px;text-align:center">شــــــــروط العــــــــرض</th></tr>
+     ${terms.map(([k,v])=>`<tr><td style="${td};width:150px;font-weight:700">▪ &nbsp;${QT_LBL[k]}</td><td style="${td}">${bidi(v)}</td></tr>`).join('')}</table>`);
   if(q.terms)tail.push(`<div style="white-space:pre-wrap;margin-bottom:12px;font-size:13px">${esc(q.terms)}</div>`);
   tail.push(`<div style="text-align:center;font-weight:700;margin:6px 0 14px">"و تفضلوا بقبول فائق الاحترام"</div>${signBlock(B)}`);
   return{head,col,thead,rows,tail}}
@@ -2385,6 +2402,10 @@ function buildQuoteDocx(D, Q){
   rows.push(new TableRow({cantSplit:true,children:[cell(P(`الإجمالي ${Q.incl?'شامل':'غير شامل'} الضريبة`,{b:1,size:24,after:0}),{span:4}),
     cell(P(fN(Q.amount)+' '+CS,{b:1,al:C,size:24,after:0}),{w:W[4]})]}));
   body.push(new Table({visuallyRightToLeft:true,width:{size:100,type:WidthType.PERCENTAGE},layout:TableLayoutType.FIXED,columnWidths:W,rows}),P('',{after:200}));
+  // 2ب) أقسام إضافية (مواصفات فنية…)
+  (Q.secs||[]).forEach(x=>{const L=String(x.body||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>l.replace(/^[*•\-▪]\s*/,''));if(!x.title&&!L.length)return;
+    if(x.title)body.push(P(x.title+':',{b:1,size:26,before:160,after:80,u:1}));L.forEach(l=>body.push(P('▪  '+l,{size:24,after:60})))});
+  if((Q.secs||[]).length)body.push(P('',{after:120}));
   // 3) شروط العرض
   const TW=[2400,8066];
   body.push(new Table({visuallyRightToLeft:true,width:{size:100,type:WidthType.PERCENTAGE},layout:TableLayoutType.FIXED,columnWidths:TW,rows:[
@@ -2420,7 +2441,7 @@ async function wordQuote(){const qid=$('#repView')?.dataset.qid,q=qid&&byId('quo
       intro:S.quoteIntro||'تتشرف شركة Delta Trading Co. للتوريد وصيانة معدات التكييف والمغاسل بأن تتقدم بعرضها التالي آملين أن يحظى بقبول سيادتكم:-',
       items:qItems(q).length?qItems(q):[{desc:q.subject||'',qty:1,price:Number(q.amount)||0}],amount:q.amount,cur:qCur(q),incl:String(q.vat||'').startsWith('شامل'),
       terms:[['validity',q.tValidity],['delivery',q.tDelivery],['warranty',q.tWarranty],['payment',q.tPayment]].map(([k,v])=>[QT_LBL[k],v||qtDef(k)]),
-      notes:q.terms||'',signName:S.signName||'',signTitle:S.signTitle??'المدير العام',lh:await toImg('letterhead'),stamp:await toImg('stamp'),sig:await toImg('signature'),sigW:z.sig,stampW:z.stamp};
+      notes:q.terms||'',secs:q.secs||[],signName:S.signName||'',signTitle:S.signTitle??'المدير العام',lh:await toImg('letterhead'),stamp:await toImg('stamp'),sig:await toImg('signature'),sigW:z.sig,stampW:z.stamp};
     const blob=await buildQuoteDocx(window.docx,Q),name=`عرض سعر ${String(q.refNo||'').replace(/\//g,'-')} - ${c.name||''}.docx`;
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم تنزيل ملف Word ✅')}
   catch(e){console.error(e);toast('❌ تعذّر إنشاء ملف Word: '+e.message)}}
