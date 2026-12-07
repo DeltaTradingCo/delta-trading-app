@@ -1758,7 +1758,7 @@ function leaveForm(id,lid){const mgr=isBoss(),L0=lid?(FD().leaves||[]).find(x=>x
    ${!mgr?'<div class="small muted" style="margin-top:6px">⏳ الطلب هيتبعت لـ Delta Trading Co. للموافقة أو الرفض.</div>':''}
    <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="leaveSave('${id}','${lid||''}')">${L0?'💾 حفظ التعديل':mgr?'حفظ':'إرسال الطلب'}</button><button type="button" class="btn" onclick="closeModal()">إلغاء</button></div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'leave'};$('#modal').classList.remove('hidden');lvCount()}
-function lvCount(){const a=$('#lv_from')?.value,b=$('#lv_to')?.value||a,e=$('#lv_cnt');if(e)e.innerHTML=a&&b>=a?`📅 ${leaveDays({from:a,to:b})} يوم عمل (من غير الجمعة والسبت)`:''}
+function lvCount(){const a=$('#lv_from')?.value,b=$('#lv_to')?.value||a,e=$('#lv_cnt');if(e)e.innerHTML=a&&b>=a?`📅 ${leaveDays({from:a,to:b})} يوم عمل (من غير ${offTxt()})`:''}
 function leaveSave(id,lid){const from=$('#lv_from').value,to=$('#lv_to').value||from;if(!from||to<from){toast('راجع التواريخ');return}
   const boss=isBoss();
   if(lid){if(!boss)return;const l=(FD().leaves||[]).find(x=>x.id===lid);if(!l)return;const st=$('#lv_st').value;Object.assign(l,{type:$('#lv_type').value,from,to,note:$('#lv_note').value.trim(),reply:($('#lv_reply')?.value||'').trim(),editedBy:ME.email,editedAt:new Date().toISOString()});
@@ -1909,7 +1909,12 @@ let attMigrated=false;
 function attMigrate(){if(attMigrated||!isBoss())return;attMigrated=true;const A=[...(FD().attendance||[])].filter(r=>ATT2LV[r.status]).sort((a,b)=>a.date<b.date?-1:1);if(!A.length)return;
   A.forEach(r=>{lvAddDay(r.techId,r.date,ATT2LV[r.status]);if(!r.inAt&&!r.outAt)attDropRec(r.id);else{r.status='';r.inM='';r.outM='';MODE==='cloud'?Cloud.attEdit(r.id,{status:'',inM:'',outM:''}):save()}});
   toast(`🔗 اتربط ${A.length} يوم إجازة من شاشة الحضور بسجل الإجازات`);setTimeout(render,300)}
-const isWeekend=d=>{const w=new Date(d+'T12:00:00').getDay();return w===5||w===6};
+// الإجازة الأسبوعية (افتراضي: الجمعة بس) — بتتغير من ⚙️ في صفحة الحضور
+const DAY_AR=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const offDays=()=>{const o=(db.settings.att||{}).off;return Array.isArray(o)?o:[5]};
+const isWeekend=d=>offDays().includes(new Date(d+'T12:00:00').getDay());
+const offTxt=()=>offDays().length?offDays().map(i=>DAY_AR[i]).join(' و'):'مفيش';
+const workTxt=()=>{const w=[6,0,1,2,3,4,5].filter(i=>!offDays().includes(i));return w.length?DAY_AR[w[0]]+' ← '+DAY_AR[w[w.length-1]]:''};
 const tsDate=x=>x?(x.toDate?x.toDate():x.seconds!=null?new Date(x.seconds*1000):new Date(x)):null;
 function attNorm(r){const a=tsDate(r.inAt),b=tsDate(r.outAt);return{...r,inAt:a?a.toISOString():'',outAt:b?b.toISOString():''}}
 const hm=iso=>{if(!iso)return'';const d=new Date(iso);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
@@ -1978,7 +1983,7 @@ function attHead(title,sub){const S=db.settings;return`<div class="rep-head"><im
 const MON_AR=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 function attReport(kind){const ym=ui.attMonth||today().slice(0,7),yr=ym.slice(0,4),tid=isTech()?myEmpId():(ui.attEmp||''),C=attCfg(),T=t=>FD().techs.find(x=>x.id===t)||{};
   const th='style="background:#eef1f4;border:1px solid #999;padding:4px 5px;font-size:11.5px"',td='style="border:1px solid #999;padding:3px 5px;font-size:11.5px"';
-  const empBox=t=>{const e=T(t),h=hrOf(t)||{};return`<table class="rep-t"><tr><th>الموظف</th><td><b>${esc(e.name||'')}</b></td><th>الوظيفة</th><td>${esc(e.specialty||'')}</td></tr><tr><th>تاريخ التعيين</th><td>${h.hireDate?fmt(h.hireDate):'—'}</td><th>مواعيد العمل</th><td>الأحد ← الخميس، ${C.start} ← ${C.end}</td></tr></table>`};
+  const empBox=t=>{const e=T(t),h=hrOf(t)||{};return`<table class="rep-t"><tr><th>الموظف</th><td><b>${esc(e.name||'')}</b></td><th>الوظيفة</th><td>${esc(e.specialty||'')}</td></tr><tr><th>تاريخ التعيين</th><td>${h.hireDate?fmt(h.hireDate):'—'}</td><th>مواعيد العمل</th><td>${workTxt()}، ${C.start} ← ${C.end}</td></tr></table>`};
   const sumRow=S=>`<table style="width:100%;border-collapse:collapse;margin:8px 0"><tr>${[['أيام العمل',S.work],['حضور',S.present],['غياب',S.absent],['إجازات',S.annual],['مرضي',S.sick],['مأمورية',S.mission],['تأخير',S.late+' مرة ('+m2t(S.lateM)+')'],['انصراف بدري',S.early+' مرة ('+m2t(S.earlyM)+')'],['ساعات العمل',m2t(S.hours)]].map(([a,b])=>`<td ${td}><div class="small muted">${a}</div><b>${b}</b></td>`).join('')}</tr></table>`;
   let html,title,name,one=0;const[y,m]=ym.split('-').map(Number),mName=MON_AR[m-1]+' '+y;
   if(kind==='m'&&!tid){const E=FD().techs.filter(t=>t.status!=='غير نشط');title='كشف حضور وانصراف الموظفين';name=`كشف حضور ${mName}`;
@@ -1988,7 +1993,7 @@ function attReport(kind){const ym=ui.attMonth||today().slice(0,7),yr=ym.slice(0,
     const c='style="border:1px solid #aaa;padding:2px 5px;font-size:11.5px;line-height:1.4"',ch='style="background:#e9edf1;border:1px solid #aaa;padding:3px 5px;font-size:11.5px"';
     const LV=leavesOf(tid).filter(l=>l.status==='موافق'&&l.from<=ym+'-31'&&(l.to||l.from)>=ym+'-01');
     html=`<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #6aa84f;padding-bottom:4px;margin-bottom:6px"><img src="${LOGO}" style="height:38px"><div style="text-align:center"><b style="font-size:16px">كشف حضور وانصراف شهري</b><br><span style="font-size:12px">شهر ${mName}</span></div><div style="font-size:10.5px;text-align:left" dir="ltr">${esc(db.settings.companyEn||'Delta Trading Co.')}</div></div>
-      <table style="width:100%;border-collapse:collapse;margin-bottom:5px"><tr><td ${c}><b>الموظف:</b> ${esc(e.name||'')}</td><td ${c}><b>الوظيفة:</b> ${esc(e.specialty||'')}</td><td ${c}><b>التعيين:</b> ${h.hireDate?fmt(h.hireDate):'—'}</td><td ${c}><b>المواعيد:</b> الأحد←الخميس ${C.start}←${C.end}</td></tr></table>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:5px"><tr><td ${c}><b>الموظف:</b> ${esc(e.name||'')}</td><td ${c}><b>الوظيفة:</b> ${esc(e.specialty||'')}</td><td ${c}><b>التعيين:</b> ${h.hireDate?fmt(h.hireDate):'—'}</td><td ${c}><b>المواعيد:</b> ${workTxt()} ${C.start}←${C.end}</td></tr></table>
       <table style="width:100%;border-collapse:collapse;margin-bottom:5px"><tr>${[['أيام العمل',S.work],['حضور',S.present],['غياب',S.absent],['إجازات',S.annual],['مرضي',S.sick],['مأمورية',S.mission],['تأخير',S.late+' ('+m2t(S.lateM)+')'],['بدري',S.early+' ('+m2t(S.earlyM)+')'],['ساعات',m2t(S.hours)]].map(([a,b])=>`<td ${c} style="border:1px solid #aaa;padding:2px 4px;font-size:10.5px;text-align:center"><span style="color:#666">${a}</span><br><b>${b}</b></td>`).join('')}</tr></table>
       <table style="width:100%;border-collapse:collapse"><thead><tr>${['اليوم','التاريخ','الحالة','حضور','انصراف','تأخير','بدري','ساعات','ملاحظات'].map(x=>`<th ${ch}>${x}</th>`).join('')}</tr></thead><tbody>
       ${D.map(x=>`<tr style="${x.wk&&!x.in?'background:#f2f2f2;color:#888':''}"><td ${c}>${dayName(x.d)}</td><td ${c}>${fmt(x.d)}</td><td ${c}>${esc(x.st||'')}</td><td ${c}>${x.in||''}</td><td ${c}>${x.out||''}</td><td ${c}>${x.late?x.late+' د':''}</td><td ${c}>${x.early?x.early+' د':''}</td><td ${c}>${x.work?m2t(x.work):''}</td><td ${c}>${esc((x.r&&x.r.note)||'')}</td></tr>`).join('')}</tbody></table>
@@ -2020,7 +2025,7 @@ async function docPdf(){const rv=$('#repView'),name=(rv&&rv.dataset.doc||'تقر
       const part=document.createElement('canvas');part.width=cnv.width;part.height=step;part.getContext('2d').drawImage(cnv,0,y,cnv.width,step,0,0,cnv.width,step);if(pg)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.92),'JPEG',m,m,iw,step*iw/cnv.width)}}
     const blob=pdf.output('blob'),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم حفظ PDF ✅')}
   catch(e){console.error(e);toast('تعذّر إنشاء PDF: '+e.message)}}
-function attSetCfg(){const s=db.settings;s.att={...attCfg(),start:$('#ac_s').value||'09:00',end:$('#ac_e').value||'15:00',grace:Number($('#ac_g').value)||0,since:$('#ac_f').value||attCfg().since};putSettings();toast('تم الحفظ');render()}
+function attSetCfg(){const s=db.settings;s.att={...attCfg(),start:$('#ac_s').value||'09:00',end:$('#ac_e').value||'15:00',grace:Number($('#ac_g').value)||0,since:$('#ac_f').value||attCfg().since,off:[...document.querySelectorAll('.ac_off:checked')].map(x=>+x.value)};putSettings();toast('تم الحفظ');render()}
 function viewAtt(){attMigrate();$('#main').innerHTML=viewAttH()}
 function viewAttH(){const mgr=!isTech(),ym=ui.attMonth||today().slice(0,7);ui.attMonth=ym;
   const emps=FD().techs.filter(t=>t.status!=='غير نشط'),me=myEmpId();let tid=mgr?(ui.attEmp??''):me;if(!mgr)ui.attEmp=me;
@@ -2030,7 +2035,7 @@ function viewAttH(){const mgr=!isTech(),ym=ui.attMonth||today().slice(0,7);ui.at
     ${mgr?`<select onchange="ui.attEmp=this.value;render()" style="width:auto"><option value="">👥 كل الموظفين</option>${emps.map(t=>`<option value="${t.id}" ${t.id===tid?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}
     ${tid?`<button class="btn" onclick="leaveForm('${tid}')">🌴 ${isBoss()?'تسجيل إجازة':'طلب إجازة / مرضي'}</button>`:''}
     <button class="btn navy" onclick="attReport('m')">🖨️ تقرير الشهر</button>${tid?`<button class="btn navy" onclick="attReport('y')">🖨️ تقرير السنة</button>`:''}</div></div>
-    <div class="small muted" style="margin:-6px 0 10px">أيام العمل من الأحد للخميس — الجمعة والسبت إجازة — المواعيد ${C.start} ← ${C.end} (سماحية تأخير ${C.grace} دقيقة)${mgr?` <button class="btn sm" onclick="this.nextElementSibling.style.display=''">⚙️</button><span style="display:none"> بداية <input id="ac_s" type="time" value="${C.start}" style="width:auto"> نهاية <input id="ac_e" type="time" value="${C.end}" style="width:auto"> سماحية <input id="ac_g" type="number" value="${C.grace}" style="width:70px"> د — الحساب من <input id="ac_f" type="date" value="${C.since}" style="width:auto"> <button class="btn sm primary" onclick="attSetCfg()">حفظ</button></span>`:''}</div>`;
+    <div class="small muted" style="margin:-6px 0 10px">أيام العمل ${workTxt()} — الإجازة الأسبوعية: ${offTxt()} — المواعيد ${C.start} ← ${C.end} (سماحية تأخير ${C.grace} دقيقة)${mgr?` <button class="btn sm" onclick="this.nextElementSibling.style.display=''">⚙️</button><span style="display:none"> بداية <input id="ac_s" type="time" value="${C.start}" style="width:auto"> نهاية <input id="ac_e" type="time" value="${C.end}" style="width:auto"> الإجازة الأسبوعية: ${DAY_AR.map((n,i)=>`<label style="display:inline-flex;gap:3px;align-items:center;margin-inline-end:6px"><input type="checkbox" class="ac_off" value="${i}" ${offDays().includes(i)?'checked':''} style="width:auto">${n}</label>`).join('')} — سماحية <input id="ac_g" type="number" value="${C.grace}" style="width:70px"> د — الحساب من <input id="ac_f" type="date" value="${C.since}" style="width:auto"> <button class="btn sm primary" onclick="attSetCfg()">حفظ</button></span>`:''}</div>`;
   const bar=(me?attBar():'')+lvPending(mgr?'':tid);
   if(mgr&&!tid){const rows=emps.map(t=>{const S=attSum(attMonth(t.id,ym)),td=attDay(t.id,today());
       return`<tr onclick="ui.attEmp='${t.id}';render()" style="cursor:pointer"><td><b>${esc(t.name)}</b><br><span class="small muted">${esc(t.specialty||'')}</span></td><td>${ym===today().slice(0,7)?`<span class="badge ${td.cls}">${esc(td.st)}</span>${td.in?`<br><span class="small">${td.in}${td.out?' ← '+td.out:''}</span>`:''}`:'—'}</td>
