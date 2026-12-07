@@ -2308,7 +2308,9 @@ function signBlock(B,z){z=z||signSz();const S=db.settings;
    ${S.signName?`<div>${esc(S.signName)}</div>`:''}${(S.signTitle??'المدير العام')?`<div>${esc(S.signTitle??'المدير العام')}</div>`:''}
    ${B.signature?`<img src="${B.signature}" style="width:${z.sig}px;display:block;margin:6px auto 0">`:''}
    ${B.stamp?`<img src="${B.stamp}" style="width:${z.stamp}px;display:block;margin:${z.gap}px auto 0;opacity:.92">`:''}</div>`}
-const bidi=t=>esc(t).replace(/[A-Za-z0-9][A-Za-z0-9.,&\-\/%]*(?: [A-Za-z0-9][A-Za-z0-9.,&\-\/%]*)*/g,m=>/[A-Za-z]/.test(m)?`<bdi dir="ltr"${m.length<=26?' style="white-space:nowrap"':''}>${m}</bdi>`:m);
+// مسافة بين الحروف العربي والأرقام اللازقة فيها (زي بكثافة45 / 10سم) — من غيرها الحروف بتتداخل في الـ PDF
+const arNum=t=>String(t??'').replace(/([\u0600-\u06FF])(\d)/g,'$1 $2').replace(/(\d)([\u0600-\u06FF])/g,'$1 $2');
+const bidi=t=>esc(arNum(t)).replace(/[A-Za-z0-9][A-Za-z0-9.,&\-\/%]*(?: [A-Za-z0-9][A-Za-z0-9.,&\-\/%]*)*/g,m=>/[A-Za-z]/.test(m)?`<bdi dir="ltr"${m.length<=26?' style="white-space:nowrap"':''}>${m}</bdi>`:m);
 // عروض قديمة اتعملت من الكتالوج قبل البنود: نفك النص لبنود بسعرها
 function itemsFromText(t){const out=[];let cur=null;String(t||'').split('\n').forEach(l=>{const m=l.match(/^\s*\d+\)\s*([\d.]+)\s*×\s*(.+)$/);
   if(m){cur={desc:m[2].replace(/\s+—\s+كود\s+/,'\nكود ').trim(),qty:Number(m[1])||1,price:0};out.push(cur);return}
