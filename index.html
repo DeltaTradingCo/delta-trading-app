@@ -1669,8 +1669,8 @@ const hrOf=id=>(FD().hr||[]).find(h=>h.id===id)||null;
 const leavesOf=id=>(FD().leaves||[]).filter(l=>l.techId===id);
 // أيام الإجازة = أيام العمل بس (من غير الجمعة والسبت)
 function leaveDays(l){if(!l.from)return 0;let n=0;for(let d=l.from;d<=(l.to||l.from);d=addDays(d,1)){if(!isWeekend(d))n++;if(n>400)break}return n}
-// اللي بيوافق/يرفض/يعدّل الإجازات: حساب الشركة بس
-const isBoss=()=>!!ME&&OWNER_EMAILS.includes(String(ME.email||'').toLowerCase())||(MODE!=='cloud'&&!isTech());
+// المديرين (الحساب الأساسي + أي موظف وظيفته مدير / مدير مساعد) ليهم نفس الصلاحيات
+const isBoss=()=>!!ME&&!isTech();
 function leaveUsed(id,year){return leavesOf(id).filter(l=>l.status==='موافق'&&(l.type==='سنوية'||l.type==='عارضة')&&(l.from||'').startsWith(year)).reduce((a,l)=>a+leaveDays(l),0)}
 const docDaysLeft=d=>d.expiry?Math.round((new Date(d.expiry)-new Date(today()))/864e5):null;
 function hrAlerts(){const out=[];(FD().hr||[]).forEach(h=>{const t=FD().techs.find(x=>x.id===h.id);if(!t||t.status==='غير نشط')return;(h.docs||[]).forEach(d=>{const n=docDaysLeft(d);if(n!=null&&n<=30)out.push({t,h,d,n})});
@@ -1777,7 +1777,7 @@ function leaveSave(id,lid){const from=$('#lv_from').value,to=$('#lv_to').value||
   const st=boss?($('#lv_st')?.value||'موافق'):'مطلوبة';
   const l={id:uid(),techId:id,type:$('#lv_type').value,from,to,note:$('#lv_note').value.trim(),status:st,createdBy:ME.email,createdAt:new Date().toISOString(),...(st!=='مطلوبة'?{decidedBy:ME.email,decidedAt:new Date().toISOString()}:{})};
   (FD().leaves||(FD().leaves=[])).push(l);put('leaves',l);closeModal();toast(boss?'تم الحفظ':'⏳ تم إرسال الطلب لـ Delta Trading Co. للموافقة');render()}
-function leaveSet(lid,st){if(!isBoss())return toast('الموافقة على الإجازات من حساب الشركة بس');const l=(FD().leaves||[]).find(x=>x.id===lid);if(!l)return;if(st==='مرفوض'){const r=prompt('سبب الرفض (اختياري):','');if(r===null)return;l.reply=r}l.status=st;l.decidedBy=ME.email;l.decidedAt=new Date().toISOString();put('leaves',l);render()}
+function leaveSet(lid,st){if(!isBoss())return toast('الموافقة على الإجازات للمدير بس');const l=(FD().leaves||[]).find(x=>x.id===lid);if(!l)return;if(st==='مرفوض'){const r=prompt('سبب الرفض (اختياري):','');if(r===null)return;l.reply=r}l.status=st;l.decidedBy=ME.email;l.decidedAt=new Date().toISOString();put('leaves',l);render()}
 function leaveDel(lid){if(!confirm('حذف؟'))return;const L=FD().leaves||[],i=L.findIndex(x=>x.id===lid);if(i<0)return;L.splice(i,1);drop('leaves',lid);render()}
 
 /* ---- المهام ---- */
@@ -1978,7 +1978,7 @@ async function attEditSave(tid,d){const id=attId(tid,d),r=attRec(tid,d),inV=$('#
   if(data.inM==='—')data.inM=r&&r.inAt?'':'';if(data.outM==='—')data.outM=r&&r.outAt?'':'';
   if(!inV&&r&&r.inAt)data.inM='';if(!outV&&r&&r.outAt)data.outM='';
   closeModal();const lt=ATT2LV[data.status];
-  if(lt){if(!isBoss())return toast('تسجيل الإجازات من حساب الشركة بس');lvRemoveDay(tid,d);lvAddDay(tid,d,lt);if(r&&!r.inAt&&!r.outAt)attDropRec(id);else if(r){Object.assign(r,{status:'',inM:'',outM:'',note:data.note});MODE==='cloud'?Cloud.attEdit(id,{status:'',inM:'',outM:'',note:data.note}):save()}toast('🌴 اتسجلت في الإجازات');render();return}
+  if(lt){if(!isBoss())return toast('تسجيل الإجازات للمدير بس');lvRemoveDay(tid,d);lvAddDay(tid,d,lt);if(r&&!r.inAt&&!r.outAt)attDropRec(id);else if(r){Object.assign(r,{status:'',inM:'',outM:'',note:data.note});MODE==='cloud'?Cloud.attEdit(id,{status:'',inM:'',outM:'',note:data.note}):save()}toast('🌴 اتسجلت في الإجازات');render();return}
   if(attLeave(tid,d))lvRemoveDay(tid,d);
   if(MODE==='cloud'){try{await Cloud.attEdit(id,data);toast('تم الحفظ')}catch(e){toast('❌ '+e.message)}}else{const A=FD().attendance||(FD().attendance=[]);let x=A.find(a=>a.id===id);if(!x){x={...data};A.push(x)}else Object.assign(x,data);save();render()}}
 // طلبات الإجازة: المعلقة (للمدير) + طلباتي (للموظف)

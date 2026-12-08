@@ -107,12 +107,12 @@ service cloud.firestore {
     }
 
     // 🌴 الإجازات: أي موظف يطلب إجازة لنفسه (بحالة "مطلوبة") ويلغي طلبه قبل الرد —
-    // الموافقة والرفض والتعديل من حساب الشركة deltatradingco.eg@gmail.com بس
+    // الموافقة والرفض والتعديل للمديرين (الحساب الأساسي + المدير والمدير المساعد)
     match /leaves/{id} {
       allow read: if isManager() || (isTech() && resource.data.techId == myTech());
-      allow create: if isOwner() || (hasUser() && request.resource.data.techId == myTech() && request.resource.data.status == 'مطلوبة');
-      allow update: if isOwner();
-      allow delete: if isOwner() || (hasUser() && resource.data.techId == myTech() && resource.data.status == 'مطلوبة');
+      allow create: if isManager() || (hasUser() && request.resource.data.techId == myTech() && request.resource.data.status == 'مطلوبة');
+      allow update: if isManager();
+      allow delete: if isManager() || (hasUser() && resource.data.techId == myTech() && resource.data.status == 'مطلوبة');
     }
 
     // ✅ المهام: المدير كل حاجة — الموظف يشوف ويحدّث مهامه، ويعمل مهام لنفسه بس
