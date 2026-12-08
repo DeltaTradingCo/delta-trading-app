@@ -1940,6 +1940,8 @@ function attDay(tid,d){const C=attCfg(),r=attRec(tid,d),lv=attLeave(tid,d),wk=is
   const x={d,r,in:i,out:o,wk,late:0,early:0,work:0,st:'',cls:''};
   // لو الموظف سجّل حضور فعلي من الموبايل، ده بيلغي أي «غياب» متسجل يدوي قبلها
   if(r&&r.status&&r.status!=='حاضر'&&!(r.inAt&&/غياب/.test(r.status))){x.st=r.status;x.cls=/غياب$/.test(r.status)?'bad':'lv';return x}
+  // «حاضر» متسجل يدوي من غير مواعيد ← حاضر بمواعيد العمل الرسمية
+  if(!i&&r&&r.status==='حاضر'){x.in=C.start;x.out=C.end;x.st='حاضر';x.cls='ok';x.work=Math.max(0,mins(C.end)-mins(C.start));return x}
   if(i){x.st=wk?'حضور يوم إجازة':'حاضر';x.cls='ok';const a=mins(i),b=o?mins(o):null;
     if(!wk){x.late=Math.max(0,a-mins(C.start)-C.grace>0?a-mins(C.start):0);if(b!=null)x.early=Math.max(0,mins(C.end)-b)}
     if(b!=null)x.work=Math.max(0,b-a);else if(d<today()){x.st+=' — لم يسجل انصراف';x.cls='warn'}
@@ -1978,6 +1980,7 @@ async function attEditSave(tid,d){const id=attId(tid,d),r=attRec(tid,d),inV=$('#
   const data={id,techId:tid,date:d,status:$('#at_st').value,note:$('#at_note').value.trim(),inM:inV&&inV!==hm(r&&r.inAt)?inV:(inV?'':'—'),outM:outV&&outV!==hm(r&&r.outAt)?outV:(outV?'':'—'),editedBy:ME.email,editedAt:new Date().toISOString()};
   if(data.inM==='—')data.inM=r&&r.inAt?'':'';if(data.outM==='—')data.outM=r&&r.outAt?'':'';
   if(!inV&&r&&r.inAt)data.inM='';if(!outV&&r&&r.outAt)data.outM='';
+  if(data.status==='حاضر'){const C=attCfg();if(!inV&&!(r&&r.inAt))data.inM=C.start;if(!outV&&!(r&&r.outAt))data.outM=C.end}
   closeModal();const lt=ATT2LV[data.status];
   if(lt){if(!isBoss())return toast('تسجيل الإجازات للمدير بس');lvRemoveDay(tid,d);lvAddDay(tid,d,lt);if(r&&!r.inAt&&!r.outAt)attDropRec(id);else if(r){Object.assign(r,{status:'',inM:'',outM:'',note:data.note});MODE==='cloud'?Cloud.attEdit(id,{status:'',inM:'',outM:'',note:data.note}):save()}toast('🌴 اتسجلت في الإجازات');render();return}
   if(attLeave(tid,d))lvRemoveDay(tid,d);
