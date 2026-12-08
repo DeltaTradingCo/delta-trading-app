@@ -1938,7 +1938,8 @@ function attLeave(tid,d){return(FD().leaves||[]).find(l=>l.techId===tid&&l.statu
 // حالة اليوم لموظف
 function attDay(tid,d){const C=attCfg(),r=attRec(tid,d),lv=attLeave(tid,d),wk=isWeekend(d),i=attIn(r),o=attOut(r);
   const x={d,r,in:i,out:o,wk,late:0,early:0,work:0,st:'',cls:''};
-  if(r&&r.status&&r.status!=='حاضر'){x.st=r.status;x.cls=/غياب$/.test(r.status)?'bad':'lv';return x}
+  // لو الموظف سجّل حضور فعلي من الموبايل، ده بيلغي أي «غياب» متسجل يدوي قبلها
+  if(r&&r.status&&r.status!=='حاضر'&&!(r.inAt&&/غياب/.test(r.status))){x.st=r.status;x.cls=/غياب$/.test(r.status)?'bad':'lv';return x}
   if(i){x.st=wk?'حضور يوم إجازة':'حاضر';x.cls='ok';const a=mins(i),b=o?mins(o):null;
     if(!wk){x.late=Math.max(0,a-mins(C.start)-C.grace>0?a-mins(C.start):0);if(b!=null)x.early=Math.max(0,mins(C.end)-b)}
     if(b!=null)x.work=Math.max(0,b-a);else if(d<today()){x.st+=' — لم يسجل انصراف';x.cls='warn'}
@@ -1963,7 +1964,7 @@ async function attPunch(){const tid=myEmpId();if(!tid)return toast('حسابك �
   if(!first&&attOut(r))return toast('سجلت انصراف النهارده خلاص');
   if(!first&&!confirm('تسجيل انصراف دلوقتي؟'))return;
   const id=attId(tid,d),now=new Date().toISOString();
-  if(MODE==='cloud'){try{await Cloud.attPunch(id,{id,techId:tid,date:d,by:ME.email},first);toast(first?'✅ تم تسجيل الحضور':'✅ تم تسجيل الانصراف')}catch(e){console.error(e);toast('❌ '+(e.code==='permission-denied'?'انشر قواعد Firebase الجديدة (attendance)':e.message))}}
+  if(MODE==='cloud'){try{await Cloud.attPunch(id,{id,techId:tid,date:d,by:ME.email},first,!!r);toast(first?'✅ تم تسجيل الحضور':'✅ تم تسجيل الانصراف')}catch(e){console.error(e);bkProg('❌ التسجيل ما اتحفظش — '+(e.code==='permission-denied'?'مفيش صلاحية (كلّم المدير يراجع حسابك وقواعد Firebase)':e.code==='unavailable'?'مفيش إنترنت، جرّب تاني':e.message),1)}}
   else{const A=FD().attendance||(FD().attendance=[]);let x=A.find(a=>a.id===id);if(!x){x={id,techId:tid,date:d,by:ME.email,inAt:now};A.push(x)}else x.outAt=now;save();toast(first?'✅ تم تسجيل الحضور':'✅ تم تسجيل الانصراف');render()}}
 function attEditForm(tid,d){if(isTech())return;const r=attRec(tid,d)||{},x=attDay(tid,d);
   $('#mTitle').textContent=`⏱️ ${empName(tid)} — ${dayName(d)} ${fmt(d)}`;
@@ -2835,7 +2836,7 @@ async function startCloud(){
     setSettings:s=>FS.setDoc(FS.doc(fdb,'meta','settings'),clean(s)).catch(fail),
     setUser:(e,d)=>FS.setDoc(FS.doc(fdb,'users',e),d).catch(fail),
     delUser:e=>FS.deleteDoc(FS.doc(fdb,'users',e)).catch(fail),
-    attPunch:(id,data,first)=>FS.setDoc(FS.doc(fdb,'attendance',id),first?{...data,inAt:FS.serverTimestamp()}:{outAt:FS.serverTimestamp()},{merge:!first}),
+    attPunch:(id,data,first,exists)=>FS.setDoc(FS.doc(fdb,'attendance',id),first?(exists?{inAt:FS.serverTimestamp(),by:data.by}:{...data,inAt:FS.serverTimestamp()}):{outAt:FS.serverTimestamp()},{merge:!first||!!exists}),
     attEdit:(id,data)=>FS.setDoc(FS.doc(fdb,'attendance',id),data,{merge:true}),
     putFile:async(id,b64,type,kind='contract',owner='')=>{const CH=700000,n=Math.ceil(b64.length/CH);const bt=FS.writeBatch(fdb);
       for(let i=0;i<n;i++)bt.set(FS.doc(fdb,'files',`${id}_${i}`),{fileId:id,kind,owner:owner||'',i,n,type:type||'',data:b64.slice(i*CH,(i+1)*CH)});await bt.commit()},

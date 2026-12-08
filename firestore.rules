@@ -144,8 +144,9 @@ service cloud.firestore {
       allow create: if isManager() || (isTech() && id == myTech() + '_' + request.resource.data.date
                     && request.resource.data.techId == myTech() && request.resource.data.inAt == request.time
                     && request.resource.data.keys().hasOnly(['id', 'techId', 'date', 'by', 'inAt']));
-      allow update: if isManager() || (isTech() && resource.data.techId == myTech() && !('outAt' in resource.data)
-                    && onlyChanged(['outAt']) && request.resource.data.outAt == request.time);
+      allow update: if isManager() || (isTech() && resource.data.techId == myTech() && (
+                    (!('outAt' in resource.data) && onlyChanged(['outAt']) && request.resource.data.outAt == request.time)
+                    || (!('inAt' in resource.data) && onlyChanged(['inAt', 'by']) && request.resource.data.inAt == request.time)));
       allow delete: if isManager();
     }
   }
