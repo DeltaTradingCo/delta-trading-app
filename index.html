@@ -304,8 +304,8 @@ let Cloud=null;
 const isTech=()=>ME&&ME.role==='tech';
 const isMgr=()=>ME&&ME.role==='manager';
 /* fields a technician may change */
-const TECH_EDIT={clients:'*',jobs:'*',logs:'*',visits:['status','work','parts','notes','attachments','signature','techSignature','checks']};
-const TECH_ADD=['clients','jobs','logs'];
+const TECH_EDIT={clients:'*',jobs:'*',logs:'*',visits:['type','date','time','status','work','parts','notes','attachments','signature','techSignature','checks']};
+const TECH_ADD=['clients','jobs','logs','visits'];
 const techOwns=x=>x.techId===ME.techId||x.createdBy===ME.email;
 const TECH_HIDE={jobs:['value']};
 const blank=()=>({settings:{company:'Delta Trading Co.',companyEn:'Delta Trading Co.',email:'deltatradingco.eg@gmail.com',phone:'',address:'',prefix:'CH',startSeq:1,prefixL:'CL',startSeqL:1,lastBackup:''},
@@ -696,6 +696,7 @@ function openForm(key,id,defaults={}){
   if(key==='quotes'&&!id)setTimeout(()=>{const el=$('#f_refNo');if(el&&!el.value)el.placeholder=nextQuoteNo()+' (تلقائي)'},0);
   if(key==='letters'&&!id)setTimeout(()=>{const el=$('#f_letterNo');if(el&&!el.value)el.placeholder=nextLetterNo()+' (تلقائي)'},0);
   if(isTech()&&key==='logs')obj.techId=ME.techId;
+  if(isTech()&&key==='visits'&&(!id||!obj.techId))obj.techId=ME.techId;
   const fields=E.fields.filter(f=>!(isTech()&&(TECH_HIDE[key]||[]).includes(f.k))).map(f=>{
     const v=obj[f.k]??'';const idA=`f_${f.k}`;
     const dis=fieldRO(key,f.k)?'disabled':'';
@@ -796,7 +797,9 @@ function fillContact(c){
   }else{set('name',c.name);set('phone',tels[0]);if(c.email&&/@gmail\.com$/i.test(c.email))set('email',c.email.toLowerCase())}
   toast('تم إدخال بيانات جهة الاتصال ✅ راجعها ثم احفظ');
 }
-function fieldRO(key,k){if(!isTech())return false;if(key==='logs'&&k==='techId')return true;const t=TECH_EDIT[key];return t==='*'?false:!(t||[]).includes(k)}
+function fieldRO(key,k){if(!isTech())return false;
+  // الفني بيضيف أمر صيانة جديد: يختار العميل والتاريخ والنوع… والفني هو نفسه، والعقد بيربطه المدير
+  if(key==='visits'&&formCtx&&!formCtx.id)return['contractId','loc','periodFrom','techId'].includes(k);if(key==='logs'&&k==='techId')return true;const t=TECH_EDIT[key];return t==='*'?false:!(t||[]).includes(k)}
 function submitForm(){
   const{key,id}=formCtx;const E=ENT[key];const data={};
   if(key==='quotes'&&$('#qi_rows')){data.items=qiRead();if(data.items.length&&$('#f_amount'))$('#f_amount').value=Math.round(qiTotal(data.items)*100)/100}const newSig=formCtx.sig||null,newTSig=formCtx.tsig||null;
@@ -804,6 +807,7 @@ function submitForm(){
     let v=el.value.trim();if(f.t==='number'&&v!=='')v=Number(v);if(f.t==='email')v=v.toLowerCase();data[f.k]=v;
     if(f.req&&(v===''||v==null)){toast('برجاء إدخال: '+f.l);el.focus();return}}
   if(isTech()&&key==='logs')data.techId=ME.techId;
+  if(isTech()&&key==='visits'&&(!id||!(byId('visits',id)||{}).techId))data.techId=ME.techId;
   if(key==='quotes'&&$('#qs_box'))data.secs=qsRead();
   if(key==='contracts'&&$('#locs_box'))data.locs=[...LOCS];
   if(key==='contracts'&&$('#eq_rows'))data.equip=eqRead();

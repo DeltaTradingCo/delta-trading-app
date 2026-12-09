@@ -82,12 +82,15 @@ service cloud.firestore {
       allow update, delete: if isManager();
     }
 
-    // الفني يحدّث حالة وتقرير زياراته ويرفع أمر الشغل فقط
+    // زيارات الصيانة: الفني يضيف أمر صيانة لنفسه، ويعدّل زياراته (أو الزيارات اللي مش متحدد لها فني فتبقى بتاعته) — الحذف للمدير
     match /visits/{id} {
       allow read: if isManager() || isTech();
-      allow create, delete: if isManager();
-      allow update: if isManager() || (isTech() && resource.data.techId == myTech()
-                    && onlyChanged(['status', 'work', 'parts', 'notes', 'attachments', 'signature', 'signedName', 'signedAt', 'techSignature', 'techSignedAt', 'checks', 'updatedAt', 'updatedBy']));
+      allow create: if isManager() || (isTech() && request.resource.data.techId == myTech() && request.resource.data.createdBy == email());
+      allow update: if isManager() || (isTech()
+                    && (resource.data.techId == myTech() || resource.data.techId == '' || resource.data.createdBy == email())
+                    && request.resource.data.techId in [resource.data.techId, myTech()]
+                    && onlyChanged(['type', 'date', 'time', 'techId', 'status', 'work', 'parts', 'notes', 'attachments', 'signature', 'signedName', 'signedAt', 'techSignature', 'techSignedAt', 'checks', 'updatedAt', 'updatedBy']));
+      allow delete: if isManager();
     }
 
     // الأعمال: الفني يضيف أعمالاً جديدة ويتابع أعماله (بدون القيمة المالية)، والحذف للمدير فقط
