@@ -1917,7 +1917,7 @@ function lvDrop(id){const L=FD().leaves||[],i=L.findIndex(x=>x.id===id);if(i>=0)
 function attDropRec(id){const A=FD().attendance||[],i=A.findIndex(a=>a.id===id);if(i>=0)A.splice(i,1);drop('attendance',id)}
 // تحويل الأيام اللي اتعلّمت "إجازة" من شاشة الحضور قبل كده لإجازات حقيقية (مرة واحدة)
 let attMigrated=false;
-function attMigrate(){if(attMigrated||!isBoss())return;attMigrated=true;const A=[...(FD().attendance||[])].filter(r=>ATT2LV[r.status]).sort((a,b)=>a.date<b.date?-1:1);if(!A.length)return;
+function attMigrate(){if(attMigrated||!isMainAcc())return;attMigrated=true;const A=[...(FD().attendance||[])].filter(r=>ATT2LV[r.status]).sort((a,b)=>a.date<b.date?-1:1);if(!A.length)return;
   A.forEach(r=>{lvAddDay(r.techId,r.date,ATT2LV[r.status]);if(!r.inAt&&!r.outAt)attDropRec(r.id);else{r.status='';r.inM='';r.outM='';MODE==='cloud'?Cloud.attEdit(r.id,{status:'',inM:'',outM:''}):save()}});
   toast(`🔗 اتربط ${A.length} يوم إجازة من شاشة الحضور بسجل الإجازات`);setTimeout(render,300)}
 // الإجازة الأسبوعية (افتراضي: الجمعة بس) — بتتغير من ⚙️ في صفحة الحضور
@@ -1956,19 +1956,37 @@ function attSum(D){const t=today(),P=D.filter(x=>x.d<=t),S={work:0,present:0,abs
   P.forEach(x=>{if(x.pre)return;if(!x.wk&&x.st!=='إجازة رسمية')S.work++;if(x.in&&!(x.r&&x.r.status&&x.r.status!=='حاضر')){S.present++;if(x.late){S.late++;S.lateM+=x.late}if(x.early){S.early++;S.earlyM+=x.early}S.hours+=x.work;if(!x.out&&x.d<t)S.noOut++}
     else if(/غياب/.test(x.st)&&x.st!=='غياب بإذن')S.absent++;else if(/مرض/.test(x.st))S.sick++;else if(/مأمورية/.test(x.st))S.mission++;else if(/إجازة/.test(x.st)&&!x.wk&&x.st!=='إجازة رسمية')S.annual++;else if(x.st==='غياب بإذن')S.other++});return S}
 // زرار الحضور/الانصراف أعلى الصفحة
-function attBar(){const tid=myEmpId();if(!tid)return'';const d=today(),x=attDay(tid,d),C=attCfg();
-  const btn=!x.in?`<button class="btn primary" onclick="attPunch()">🟢 تسجيل حضور</button>`:!x.out?`<button class="btn navy" onclick="attPunch()">🔴 تسجيل انصراف</button>`:'';
-  return`<div class="card" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;border-inline-start:4px solid ${x.in&&!x.out?'#2e7d4f':x.out?'#8a94a6':'#e0a100'}">
-   <div><b>⏱️ ${dayName(d)} ${fmt(d)}</b> <span class="small muted">— المواعيد ${C.start} ← ${C.end}${x.wk?' — النهارده إجازة أسبوعية':''}</span><br>
-   <span class="small">${x.in?`حضور: <b>${x.in}</b>${x.late?` <span style="color:#c27c00">(متأخر ${x.late} دقيقة)</span>`:''}`:x.st}${x.out?` — انصراف: <b>${x.out}</b>${x.early?` <span style="color:#c27c00">(بدري ${x.early} دقيقة)</span>`:''} — ساعات: <b>${m2t(x.work)}</b>`:''}</span></div>
-   <div class="btns">${btn}<a class="btn" href="#/att">📅 الشهر</a></div></div>`}
-async function attPunch(){const tid=myEmpId();if(!tid)return toast('حسابك مش مربوط بموظف');const d=today(),r=attRec(tid,d),first=!attIn(r);
-  if(!first&&attOut(r))return toast('سجلت انصراف النهارده خلاص');
+// الموقع إجباري في الحضور والانصراف من تاريخ locFrom
+const attLocReq=()=>today()>=(attCfg().locFrom||'2026-12-10');
+function getLoc(){return new Promise((ok,no)=>{if(!navigator.geolocation)return no(new Error('الجهاز ده مش بيدعم تحديد الموقع'));
+  navigator.geolocation.getCurrentPosition(p=>ok({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy)}),
+    e=>no(new Error(e.code===1?'لازم تسمح للبرنامج بالوصول للموقع (Location) من إعدادات المتصفح':e.code===3?'تحديد الموقع أخد وقت طويل — اتأكد إن الـ GPS شغال وجرّب تاني':'مش قادر يحدد موقعك — شغّل الـ GPS وجرّب تاني')),
+    {enableHighAccuracy:true,timeout:20000,maximumAge:0})})}
+const locLink=l=>l&&l.lat?`<a href="https://maps.google.com/?q=${l.lat},${l.lng}" target="_blank" rel="noopener" title="دقة ±${l.acc||'?'} م" onclick="event.stopPropagation()">📍</a>`:'';
+function attBar(){const tid=myEmpId();if(!tid)return'';const d=today(),x=attDay(tid,d),C=attCfg(),r=attRec(tid,d),pin=r&&r.inAt,pout=r&&r.outAt;
+  const big='font-size:22px;font-weight:800;padding:18px 10px;border-radius:16px;width:100%;display:block;box-shadow:0 4px 14px rgba(0,0,0,.15)';
+  const btn=!pin?`<button class="btn primary" style="${big}" onclick="attPunch(this)">🟢 تسجيل حضور</button>`:!pout?`<button class="btn" style="${big};background:#c0392b;color:#fff;border:0" onclick="attPunch(this)">🔴 تسجيل انصراف</button>`:`<div style="${big};background:#eef1f4;color:#555;text-align:center;box-shadow:none">✅ خلّصت يومك — شكراً</div>`;
+  return`<div class="card" style="padding:14px;margin-bottom:14px;border-inline-start:5px solid ${pin&&!pout?'#2e7d4f':pout?'#8a94a6':'#e0a100'}">
+   <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:10px"><b>⏱️ ${dayName(d)} ${fmt(d)}</b><span class="small muted">المواعيد ${C.start} ← ${C.end}${x.wk?' — النهارده إجازة أسبوعية':''}</span></div>
+   ${btn}
+   <div class="small" style="margin-top:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px"><span>${x.in?`حضور: <b>${x.in}</b> ${locLink(r&&r.inLoc)}${x.late?` <span style="color:#c27c00">(متأخر ${x.late} دقيقة)</span>`:''}`:esc(x.st||'')}${x.out?` — انصراف: <b>${x.out}</b> ${locLink(r&&r.outLoc)}${x.early?` <span style="color:#c27c00">(بدري ${x.early} دقيقة)</span>`:''} — ساعات: <b>${m2t(x.work)}</b>`:''}</span>
+   <a href="#/att">📅 حضوري في الشهر</a></div>
+   ${attLocReq()?'<div class="small muted" style="margin-top:4px">📍 الوقت بيتسجل أوتوماتيك من السيرفر، وموقعك بيتسجل مع الحضور والانصراف.</div>':''}</div>`}
+let punching=false;
+async function attPunch(btn){if(punching)return;const tid=myEmpId();if(!tid)return toast('حسابك مش مربوط بموظف');const d=today(),r=attRec(tid,d),first=!(r&&r.inAt);
+  if(!first&&r.outAt)return toast('سجلت انصراف النهارده خلاص');
   if(!first&&!confirm('تسجيل انصراف دلوقتي؟'))return;
-  const id=attId(tid,d),now=new Date().toISOString();
-  if(MODE==='cloud'){try{await Cloud.attPunch(id,{id,techId:tid,date:d,by:ME.email},first,!!r);toast(first?'✅ تم تسجيل الحضور':'✅ تم تسجيل الانصراف')}catch(e){console.error(e);bkProg('❌ التسجيل ما اتحفظش — '+(e.code==='permission-denied'?'مفيش صلاحية (كلّم المدير يراجع حسابك وقواعد Firebase)':e.code==='unavailable'?'مفيش إنترنت، جرّب تاني':e.message),1)}}
-  else{const A=FD().attendance||(FD().attendance=[]);let x=A.find(a=>a.id===id);if(!x){x={id,techId:tid,date:d,by:ME.email,inAt:now};A.push(x)}else x.outAt=now;save();toast(first?'✅ تم تسجيل الحضور':'✅ تم تسجيل الانصراف');render()}}
-function attEditForm(tid,d){if(isTech())return;const r=attRec(tid,d)||{},x=attDay(tid,d);
+  punching=true;const old=btn&&btn.innerHTML;if(btn){btn.disabled=true;btn.innerHTML='📍 جاري تحديد موقعك…'}
+  try{let loc=null;try{loc=await getLoc()}catch(e){if(attLocReq())throw e}
+    if(btn)btn.innerHTML='⏳ جاري التسجيل…';const id=attId(tid,d),now=new Date().toISOString();
+    if(MODE==='cloud')await Cloud.attPunch(id,{id,techId:tid,date:d,by:ME.email},first,!!r,loc);
+    else{const A=FD().attendance||(FD().attendance=[]);let x=A.find(a=>a.id===id);if(!x){x={id,techId:tid,date:d,by:ME.email};A.push(x)}if(first){x.inAt=now;if(loc)x.inLoc=loc}else{x.outAt=now;if(loc)x.outLoc=loc}save()}
+    toast(first?'✅ تم تسجيل الحضور':'✅ تم تسجيل الانصراف');setTimeout(render,600)}
+  catch(e){console.error(e);bkProg('❌ التسجيل ما اتحفظش — '+(e.code==='permission-denied'?'مفيش صلاحية (كلّم المدير)':e.code==='unavailable'?'مفيش إنترنت، جرّب تاني':e.message),1);if(btn){btn.disabled=false;btn.innerHTML=old}}
+  finally{punching=false}}
+// تعديل مواعيد الحضور: من حساب الشركة الأساسي بس
+const isMainAcc=()=>!!ME&&(OWNER_EMAILS.includes(String(ME.email||'').toLowerCase())||MODE!=='cloud');
+function attEditForm(tid,d){if(!isMainAcc())return toast('تعديل الحضور من حساب Delta Trading Co. الأساسي بس');const r=attRec(tid,d)||{},x=attDay(tid,d);
   $('#mTitle').textContent=`⏱️ ${empName(tid)} — ${dayName(d)} ${fmt(d)}`;
   $('#mForm').innerHTML=`<div class="fgrid"><div class="f full"><label>الحالة</label><select id="at_st"><option value="">تلقائي (${esc(x.st||'—')})</option>${ATT_ST.map(o=>`<option ${o===r.status||(!r.status&&x.st===o&&ATT2LV[o])?'selected':''}>${o}</option>`).join('')}</select><div class="small muted">أي نوع إجازة بيتسجل في سجل الإجازات ويتخصم من الرصيد. لإجازة كذا يوم مرة واحدة استخدم «🌴 تسجيل إجازة».</div></div>
    <div class="f"><label>وقت الحضور</label><input id="at_in" type="time" value="${esc(attIn(r))}"></div><div class="f"><label>وقت الانصراف</label><input id="at_out" type="time" value="${esc(attOut(r))}"></div>
@@ -1976,7 +1994,7 @@ function attEditForm(tid,d){if(isTech())return;const r=attRec(tid,d)||{},x=attDa
    <div class="f full small muted">${r.inAt?`الحضور المسجل من الموبايل: ${hm(r.inAt)}`:''}${r.outAt?` — الانصراف: ${hm(r.outAt)}`:''}${r.inM||r.outM?' — (معدّل يدوي)':''}</div></div>
    <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" onclick="attEditSave('${tid}','${d}')">💾 حفظ</button><button type="button" class="btn" onclick="askClose()">إلغاء</button></div>`;
   $('#mForm').onsubmit=e=>e.preventDefault();formCtx={key:'att'};$('#modal').classList.remove('hidden')}
-async function attEditSave(tid,d){const id=attId(tid,d),r=attRec(tid,d),inV=$('#at_in').value,outV=$('#at_out').value;
+async function attEditSave(tid,d){if(!isMainAcc())return;const id=attId(tid,d),r=attRec(tid,d),inV=$('#at_in').value,outV=$('#at_out').value;
   const data={id,techId:tid,date:d,status:$('#at_st').value,note:$('#at_note').value.trim(),inM:inV&&inV!==hm(r&&r.inAt)?inV:(inV?'':'—'),outM:outV&&outV!==hm(r&&r.outAt)?outV:(outV?'':'—'),editedBy:ME.email,editedAt:new Date().toISOString()};
   if(data.inM==='—')data.inM=r&&r.inAt?'':'';if(data.outM==='—')data.outM=r&&r.outAt?'':'';
   if(!inV&&r&&r.inAt)data.inM='';if(!outV&&r&&r.outAt)data.outM='';
@@ -2082,11 +2100,11 @@ function viewAttH(){const mgr=!isTech(),ym=ui.attMonth||today().slice(0,7);ui.at
      <div class="small muted" style="margin-top:6px">دوس على أي موظف عشان تشوف أيامه بالتفصيل وتعدّل أي يوم.</div></div><style>.badge.ok{background:#e6f4ea;color:#1e6b3a}.badge.bad{background:#fde8e8;color:#b02a2a}.badge.warn{background:#fff4dc;color:#a36a00}.badge.lv{background:#eaf0ff;color:#2c4a9a}.badge.wk{background:#f0f0f0;color:#777}</style>`}
   if(!tid)return head+`<div class="card muted">حسابك مش مربوط بموظف.</div>`;
   const D=attMonth(tid,ym),S=attSum(D),stat=(n,l,c)=>`<div class="stat" style="min-width:110px"><div class="n" style="${c?'color:'+c:''}">${n}</div><div class="l">${l}</div></div>`;
-  const rows=D.map(x=>`<tr class="${x.wk&&!x.in?'muted':''}" ${mgr?`onclick="attEditForm('${tid}','${x.d}')" style="cursor:pointer${x.wk&&!x.in?';background:#fafafa':''}"`:x.wk&&!x.in?'style="background:#fafafa"':''}>
-     <td class="nowrap"><b>${dayName(x.d)}</b> ${fmt(x.d)}</td><td>${x.st?`<span class="badge ${x.cls}">${esc(x.st)}</span>`:''}</td><td>${x.in||''}${x.late?`<br><span class="small" style="color:#c27c00">تأخير ${x.late} د</span>`:''}</td><td>${x.out||''}${x.early?`<br><span class="small" style="color:#c27c00">بدري ${x.early} د</span>`:''}</td><td>${x.work?m2t(x.work):''}</td><td class="small">${esc((x.r&&x.r.note)||'')}</td></tr>`).join('');
+  const rows=D.map(x=>`<tr class="${x.wk&&!x.in?'muted':''}" ${isMainAcc()?`onclick="attEditForm('${tid}','${x.d}')" style="cursor:pointer${x.wk&&!x.in?';background:#fafafa':''}"`:x.wk&&!x.in?'style="background:#fafafa"':''}>
+     <td class="nowrap"><b>${dayName(x.d)}</b> ${fmt(x.d)}</td><td>${x.st?`<span class="badge ${x.cls}">${esc(x.st)}</span>`:''}</td><td>${x.in||''} ${locLink(x.r&&x.r.inLoc)}${x.late?`<br><span class="small" style="color:#c27c00">تأخير ${x.late} د</span>`:''}</td><td>${x.out||''} ${locLink(x.r&&x.r.outLoc)}${x.early?`<br><span class="small" style="color:#c27c00">بدري ${x.early} د</span>`:''}</td><td>${x.work?m2t(x.work):''}</td><td class="small">${esc((x.r&&x.r.note)||'')}</td></tr>`).join('');
   return head+bar+`${mgr?`<div class="btns" style="margin-bottom:8px"><button class="btn" onclick="ui.attEmp='';render()">← كل الموظفين</button><b style="align-self:center">${esc(empName(tid))}</b></div>`:''}
    <div class="stats">${stat(S.work,'أيام عمل لحد النهارده')}${stat(S.present,'حضور','#2e7d4f')}${stat(S.absent,'غياب',S.absent?'#c0392b':'')}${stat(S.annual,'إجازات')}${stat(S.sick,'إجازة مرضية')}${stat(S.mission,'مأمورية')}${stat(S.late+' <span class="small">('+m2t(S.lateM)+')</span>','مرات التأخير',S.late?'#c27c00':'')}${stat(S.early,'انصراف بدري',S.early?'#c27c00':'')}${stat(m2t(S.hours),'ساعات العمل')}</div>
-   <div class="card" style="overflow-x:auto;margin-top:10px"><table class="tbl"><thead><tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th>ملاحظات</th></tr></thead><tbody>${rows}</tbody></table>${mgr?'<div class="small muted" style="margin-top:6px">دوس على أي يوم عشان تعدّل الحالة أو المواعيد (غياب بإذن، إجازة رسمية، نسي يسجل…).</div>':''}</div>
+   <div class="card" style="overflow-x:auto;margin-top:10px"><table class="tbl"><thead><tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th>ملاحظات</th></tr></thead><tbody>${rows}</tbody></table>${isMainAcc()?'<div class="small muted" style="margin-top:6px">دوس على أي يوم عشان تعدّل الحالة أو المواعيد (غياب بإذن، إجازة رسمية، نسي يسجل…).</div>':''}</div>
    <style>.badge.ok{background:#e6f4ea;color:#1e6b3a}.badge.bad{background:#fde8e8;color:#b02a2a}.badge.warn{background:#fff4dc;color:#a36a00}.badge.lv{background:#eaf0ff;color:#2c4a9a}.badge.wk{background:#f0f0f0;color:#777}</style>`}
 /* ===================== 📜 لائحة النظام الأساسي ===================== */
 // النص محفوظ في إعدادات الشركة (Firestore) — مش في الكود — والملف الأصلي في الملفات (kind: policy)
@@ -2839,7 +2857,7 @@ async function startCloud(){
     setSettings:s=>FS.setDoc(FS.doc(fdb,'meta','settings'),clean(s)).catch(fail),
     setUser:(e,d)=>FS.setDoc(FS.doc(fdb,'users',e),d).catch(fail),
     delUser:e=>FS.deleteDoc(FS.doc(fdb,'users',e)).catch(fail),
-    attPunch:(id,data,first,exists)=>FS.setDoc(FS.doc(fdb,'attendance',id),first?(exists?{inAt:FS.serverTimestamp(),by:data.by}:{...data,inAt:FS.serverTimestamp()}):{outAt:FS.serverTimestamp()},{merge:!first||!!exists}),
+    attPunch:(id,data,first,exists,loc)=>{const L=loc?(first?{inLoc:loc}:{outLoc:loc}):{};return FS.setDoc(FS.doc(fdb,'attendance',id),first?(exists?{inAt:FS.serverTimestamp(),by:data.by,...L}:{...data,inAt:FS.serverTimestamp(),...L}):{outAt:FS.serverTimestamp(),...L},{merge:!first||!!exists})},
     attEdit:(id,data)=>FS.setDoc(FS.doc(fdb,'attendance',id),data,{merge:true}),
     putFile:async(id,b64,type,kind='contract',owner='')=>{const CH=700000,n=Math.ceil(b64.length/CH);const bt=FS.writeBatch(fdb);
       for(let i=0;i<n;i++)bt.set(FS.doc(fdb,'files',`${id}_${i}`),{fileId:id,kind,owner:owner||'',i,n,type:type||'',data:b64.slice(i*CH,(i+1)*CH)});await bt.commit()},

@@ -138,16 +138,17 @@ service cloud.firestore {
       allow create, delete: if isManager();
     }
 
-    // ⏱️ الحضور والانصراف: الموظف يسجل حضوره وانصرافه بوقت السيرفر بس (مينفعش يغيّر الساعة) — التعديل للمدير
+    // ⏱️ الحضور والانصراف: كل موظف (حتى المديرين) يسجل حضوره وانصرافه بوقت السيرفر + موقعه بس —
+    // تعديل المواعيد أو الحذف من حساب الشركة الأساسي deltatradingco.eg@gmail.com بس
     match /attendance/{id} {
       allow read: if isManager() || (isTech() && resource.data.techId == myTech());
-      allow create: if isManager() || (isTech() && id == myTech() + '_' + request.resource.data.date
+      allow create: if isOwner() || (hasUser() && id == myTech() + '_' + request.resource.data.date
                     && request.resource.data.techId == myTech() && request.resource.data.inAt == request.time
-                    && request.resource.data.keys().hasOnly(['id', 'techId', 'date', 'by', 'inAt']));
-      allow update: if isManager() || (isTech() && resource.data.techId == myTech() && (
-                    (!('outAt' in resource.data) && onlyChanged(['outAt']) && request.resource.data.outAt == request.time)
-                    || (!('inAt' in resource.data) && onlyChanged(['inAt', 'by']) && request.resource.data.inAt == request.time)));
-      allow delete: if isManager();
+                    && request.resource.data.keys().hasOnly(['id', 'techId', 'date', 'by', 'inAt', 'inLoc']));
+      allow update: if isOwner() || (hasUser() && resource.data.techId == myTech() && (
+                    (!('outAt' in resource.data) && onlyChanged(['outAt', 'outLoc']) && request.resource.data.outAt == request.time)
+                    || (!('inAt' in resource.data) && onlyChanged(['inAt', 'by', 'inLoc']) && request.resource.data.inAt == request.time)));
+      allow delete: if isOwner();
     }
   }
 }
