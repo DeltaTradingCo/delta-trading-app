@@ -465,7 +465,7 @@ const CHK_DEF={ac:['تنظيف الفلاتر','تنظيف ملف المبخر (
 const CHK_ST=[['','— لم يُفحص —'],['ok','✅ يعمل بكفاءة'],['warn','⚠️ يحتاج متابعة'],['down','⛔ عطلان']];
 const eqCat=t=>(EQ_TYPES.find(x=>x[0]===t)||[0,'other'])[1];
 const chkList=cat=>{const l=(db.settings.chk||{})[cat];return Array.isArray(l)&&l.length?l:CHK_DEF[cat]||CHK_DEF.other};
-const eqLocs=k=>{const u=[...new Set(((k&&k.equip)||[]).map(e=>(e.loc||'').trim()).filter(Boolean))],o=(k&&k.locs)||[];return[...o.filter(l=>u.includes(l)),...u.filter(l=>!o.includes(l))]};
+const eqLocs=k=>{const u=[...new Set(((k&&k.equip)||[]).map(e=>(e.loc||'').trim()).filter(Boolean))],o=(k&&k.locs)||[];return[...o,...u.filter(l=>!o.includes(l))]}; // مواقع العقد كلها حتى لو مفيش معدات متسجلة عليها
 let LOCS=[];
 function locsBox(){return`<div id="locs_box" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${LOCS.map((l,i)=>`<span class="badge" style="background:var(--navy);color:#fff;font-size:13px;padding:6px 10px">📍 ${esc(l)} <a href="javascript:void 0" onclick="locDel(${i})" style="color:#fff;margin-inline-start:6px">✕</a></span>`).join('')||'<span class="small muted">مفيش مواقع — لو العميل له موقع واحد سيبها فاضية</span>'}</div>`}
 function locsEditor(){return`${locsBox()}<div style="display:flex;gap:6px"><input id="loc_new" placeholder="مثال: Office 115" onkeydown="if(event.key==='Enter'){event.preventDefault();locAdd()}"><button type="button" class="btn" onclick="locAdd()">➕ إضافة موقع</button></div>`}
